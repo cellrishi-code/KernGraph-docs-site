@@ -6,6 +6,10 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
 
 <div class="kg-home">
   <section class="kg-hero">
+    <div class="kg-hero-mark">
+      <img class="kg-hero-logo kg-hero-logo-light" src="/logo.svg" alt="KernGraph logo" width="60" height="60" />
+      <img class="kg-hero-logo kg-hero-logo-dark" src="/logo-dark.svg" alt="KernGraph logo" width="60" height="60" />
+    </div>
     <h1 class="kg-hero-title">KernGraph — A memory-efficient graph computing engine for Python, powered by Rust.</h1>
     <p class="kg-hero-subtitle">
       KernGraph stores graph topology in compact 32-bit Rust buffers and executes algorithms, declarative queries, binary persistence, and graph layouts in compiled native code while releasing the Python GIL.

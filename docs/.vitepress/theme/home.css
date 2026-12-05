@@ -16,6 +16,28 @@
   padding-bottom: 56px;
 }
 
+.kg-hero-mark {
+  margin-bottom: 18px;
+}
+
+.kg-hero-logo {
+  display: block;
+  width: 60px;
+  height: 60px;
+}
+
+.kg-hero-logo-dark {
+  display: none;
+}
+
+.dark .kg-hero-logo-light {
+  display: none;
+}
+
+.dark .kg-hero-logo-dark {
+  display: block;
+}
+
 .kg-hero-title {
   font-family: var(--kg-serif);
   font-size: clamp(2.1rem, 4.6vw, 3.25rem);

@@ -1,8 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect x="2" y="2" width="28" height="28" rx="4" stroke="#d95d18" stroke-width="2" />
-  <path d="M9 10L22 10M9 10L16 22M22 10L16 22M16 22L23 22" stroke="#1b2233" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-  <circle cx="9" cy="10" r="2.5" fill="#d95d18" />
-  <circle cx="22" cy="10" r="2.5" fill="#d95d18" />
-  <circle cx="16" cy="22" r="2.5" fill="#d95d18" />
-  <circle cx="23" cy="22" r="2" fill="#1b2233" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <radialGradient id="kg-light-core" cx="34%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#3b78f5" stop-opacity="0.72" />
+      <stop offset="55%" stop-color="#4e82e8" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#2c4880" stop-opacity="0.08" />
+    </radialGradient>
+    <linearGradient id="kg-light-arm-top" x1="25" y1="60" x2="96" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a74ec" stop-opacity="0.58" />
+      <stop offset="65%" stop-color="#44629a" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#2e3f63" stop-opacity="0.28" />
+    </linearGradient>
+    <linearGradient id="kg-light-arm-bot" x1="27" y1="60" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a74ec" stop-opacity="0.62" />
+      <stop offset="70%" stop-color="#436096" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#2b3d61" stop-opacity="0.32" />
+    </linearGradient>
+    <linearGradient id="kg-light-node" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4a7be0" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#253659" stop-opacity="0.92" />
+    </linearGradient>
+  </defs>
+
+  <!-- Central blue triangular core -->
+  <polygon points="28,22 57,59 28,96" fill="url(#kg-light-core)" />
+
+  <!-- Upper K arm and folded top-right wing -->
+  <polygon points="25,54 74,16 90,23 32,64" fill="url(#kg-light-arm-top)" />
+  <polygon points="74,16 101,19 102,40 83,26" fill="#3a5282" fill-opacity="0.36" />
+
+  <!-- Lower K leg and G upward return + inward hook -->
+  <polygon points="26,63 79,100 90,91 34,55" fill="url(#kg-light-arm-bot)" />
+  <polygon points="79,100 96,99 106,61 92,56" fill="#3a5487" fill-opacity="0.38" />
+  <polygon points="76,58 105,57 93,77 77,63" fill="#375182" fill-opacity="0.36" />
+
+  <!-- Crisp graph spine & edges -->
+  <path d="M28 22 V96 M28 59 L88 20 M28 59 L86 97 L101 61" stroke="#24478f" stroke-opacity="0.72" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- 6 rounded triangular graph nodes -->
+  <polygon points="20,15 36,15 28,29" fill="url(#kg-light-node)" stroke="#1b2b4d" stroke-opacity="0.45" stroke-width="2.2" stroke-linejoin="round" />
+  <polygon points="20,63 30,48 35,66" fill="url(#kg-light-node)" stroke="#1b2b4d" stroke-opacity="0.45" stroke-width="2.2" stroke-linejoin="round" />
+  <polygon points="28,88 20,103 36,103" fill="url(#kg-light-node)" stroke="#1b2b4d" stroke-opacity="0.45" stroke-width="2.2" stroke-linejoin="round" />
+
+  <polygon points="88,11 79,25 97,26" fill="url(#kg-light-node)" stroke="#1b2b4d" stroke-opacity="0.45" stroke-width="2.2" stroke-linejoin="round" />
+  <polygon points="103,53 92,61 106,68" fill="url(#kg-light-node)" stroke="#1b2b4d" stroke-opacity="0.45" stroke-width="2.2" stroke-linejoin="round" />
+  <polygon points="86,87 77,103 95,103" fill="url(#kg-light-node)" stroke="#1b2b4d" stroke-opacity="0.45" stroke-width="2.2" stroke-linejoin="round" />
 </svg>
