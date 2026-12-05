@@ -1,0 +1,20 @@
+{
+  "name": "kerngraph-docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Official documentation website for KernGraph, a memory-efficient Rust-powered Python graph computing library.",
+  "scripts": {
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/newsreader": "^5.3.0",
+    "@fontsource-variable/source-sans-3": "^5.3.1",
+    "typescript": "^5.7.2",
+    "vitepress": "^1.6.3",
+    "vue": "^3.5.13"
+  }
+}

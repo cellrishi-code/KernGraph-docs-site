@@ -1,0 +1,112 @@
+import { defineConfig } from 'vitepress'
+
+export default defineConfig({
+  title: 'KernGraph',
+  description: 'A memory-efficient graph computing engine for Python, powered by Rust.',
+  lang: 'en-US',
+  cleanUrls: true,
+  lastUpdated: false,
+
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
+    ['meta', { name: 'theme-color', content: '#b04a12' }],
+  ],
+
+  themeConfig: {
+    logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
+    siteTitle: 'KernGraph',
+
+    nav: [
+      { text: 'Guide', link: '/getting-started/' },
+      { text: 'Architecture', link: '/architecture/' },
+      { text: 'Algorithms', link: '/algorithms/' },
+      { text: 'API Reference', link: '/api/' },
+      { text: 'Examples', link: '/examples/' },
+      { text: 'Benchmarks', link: '/benchmarks/' },
+      {
+        text: 'v0.1.0',
+        items: [
+          { text: 'Roadmap & Limitations', link: '/roadmap/' },
+          { text: 'Contributing', link: '/contributing/' },
+          { text: 'GitHub Repository', link: 'https://github.com/cellrishi-code/KernGraph' },
+          { text: 'PyPI Package', link: 'https://pypi.org/project/kerngraph/' },
+        ],
+      },
+    ],
+
+    sidebar: [
+      {
+        text: 'Introduction',
+        items: [
+          { text: 'Overview', link: '/' },
+          { text: 'Getting Started', link: '/getting-started/' },
+          { text: 'Graph Types, Labels & I/O', link: '/getting-started/graph-types-and-io' },
+          { text: 'Core Concepts', link: '/concepts/' },
+        ],
+      },
+      {
+        text: 'Internals & Engine',
+        items: [
+          { text: 'Architecture', link: '/architecture/' },
+          { text: 'Memory Architecture', link: '/memory/' },
+          { text: 'Query Engine', link: '/query-engine/' },
+          { text: 'Persistence & Transactions', link: '/persistence/' },
+          { text: 'Visualization', link: '/visualization/' },
+        ],
+      },
+      {
+        text: 'Algorithms Reference',
+        collapsed: false,
+        items: [
+          { text: 'Overview & Workspaces', link: '/algorithms/' },
+          { text: 'Traversal (BFS & DFS)', link: '/algorithms/traversal' },
+          { text: 'Shortest Paths', link: '/algorithms/shortest-paths' },
+          { text: 'Connectivity & Components', link: '/algorithms/connectivity' },
+          { text: 'Centrality & PageRank', link: '/algorithms/centrality' },
+          { text: 'Spanning Trees, DAGs & Structure', link: '/algorithms/structure-and-trees' },
+        ],
+      },
+      {
+        text: 'Reference & Guides',
+        items: [
+          { text: 'Python API Reference', link: '/api/' },
+          { text: 'Examples & Tutorials', link: '/examples/' },
+          { text: 'Benchmarking', link: '/benchmarks/' },
+          { text: 'Contributing', link: '/contributing/' },
+          { text: 'Roadmap & Limitations', link: '/roadmap/' },
+        ],
+      },
+    ],
+
+    outline: {
+      level: [2, 3],
+      label: 'On this page',
+    },
+
+    search: {
+      provider: 'local',
+      options: {
+        detailedView: true,
+      },
+    },
+
+    editLink: {
+      pattern: 'https://github.com/cellrishi-code/KernGraph/blob/main/docs-site/docs/:path',
+      text: 'View source on GitHub',
+    },
+
+    socialLinks: [
+      { icon: 'github', link: 'https://github.com/cellrishi-code/KernGraph' },
+    ],
+
+    docFooter: {
+      prev: 'Previous',
+      next: 'Next',
+    },
+
+    footer: {
+      message: 'Released under the MIT License. Documentation built from KernGraph v0.1.0 source.',
+      copyright: 'Copyright © KernGraph Contributors',
+    },
+  },
+})

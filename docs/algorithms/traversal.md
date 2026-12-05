@@ -1,0 +1,129 @@
+# Traversal Algorithms (BFS & DFS)
+
+KernGraph implements iterative Breadth-First Search (`bfs`) and Depth-First Search (`dfs`) in `crates/kerngraph-core/src/algorithms/traversal.rs`.
+
+## Breadth-First Search (`bfs`)
+
+<ComplexityBadge time="O(V + E)" space="O(V)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
+
+### 1. What It Does
+
+Explores a graph level-by-level starting from `source`, discovering all reachable vertices in non-decreasing order of unweighted hop distance and recording the BFS spanning-tree parents and hop distances.
+
+### 2. Conceptual Explanation
+
+BFS maintains a FIFO frontier queue. Starting at hop distance $d = 0$ for `source`, every unvisited neighbor of a node at distance $d$ is discovered at distance $d + 1$ and appended to the back of the queue. Because edges have unit hop cost, the first time a vertex is reached is guaranteed to be a shortest unweighted path from `source`.
+
+### 3. How It Works Internally
+
+1. Validates `graph.has_node(source)` (raises `KeyError` if missing).
+2. Prepares `TraversalWorkspace`: resets a `CompactBitset` (`visited`, 1 bit per node), clears `queue: VecDeque<NodeId>`, and fills `parents` and `distances` (`Vec<u32>`) with `u32::MAX`.
+3. Marks `source` visited, sets `distances[source] = 0`, and pushes `source` onto `ws.queue`.
+4. Pops nodes from the front of `ws.queue` using `graph.out_neighbors_slice(u)` (fast contiguous slice path on `CsrGraph`, `MmapCsrGraph`, and un-tombstoned `MutableGraph`) or `graph.visit_out_neighbors(u, ...)`, marking new neighbors atomically via `ws.visited.test_and_set(vi)`.
+5. Releases the Python GIL with `py.detach` during Rust execution.
+
+### 4. Time Complexity
+
+$O(V + E)$ in the reachable component, where $V$ is `node_capacity()` (for workspace reset) and $E$ is the number of traversed adjacency entries.
+
+### 5. Space Complexity
+
+$O(V)$ for `visited` (`CompactBitset`, $\approx V/8$ bytes), `parents` ($4V$ bytes), `distances` ($4V$ bytes), `queue`, and `order`.
+
+### 6. Python Example
+
+```python
+import kerngraph as kg
+
+G = kg.Graph()
+G.add_edges_from([("A", "B"), ("A", "C"), ("B", "D"), ("C", "E")])
+
+res = G.bfs("A")
+print("Order:", res["order"])
+print("Distances:", res["distances"])
+print("Parents:", res["parents"])
+```
+
+### 7. Expected Output
+
+```text
+Order: ['A', 'B', 'C', 'D', 'E']
+Distances: {'A': 0, 'B': 1, 'C': 1, 'D': 2, 'E': 2}
+Parents: {'A': None, 'B': 'A', 'C': 'A', 'D': 'B', 'E': 'C'}
+```
+
+*(Note: on `IndexedGraph` / `CsrGraph` / `MmapGraph`, `parents` and `distances` are `list`s of length `node_capacity()` with `None` for root parent or unreachable nodes.)*
+
+### 8. Practical Applications
+
+- Computing hop distances and shortest paths in unweighted networks.
+- Discovering reachable subgraphs from a seed node.
+- Level-by-level social or dependency expansion.
+
+### 9. Limitations
+
+- Ignores edge weights; use `dijkstra()` or `bellman_ford()` for weighted shortest paths.
+- Traversal order among neighbors at the same level reflects underlying adjacency order (insertion/sorted order in `MutableGraph` / `CsrGraph`).
+
+---
+
+## Depth-First Search (`dfs`)
+
+<ComplexityBadge time="O(V + E)" space="O(V)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
+
+### 1. What It Does
+
+Explores as far as possible along each branch from `source` before backtracking, returning the visitation order (and `parents` array on indexed graphs).
+
+### 2. Conceptual Explanation
+
+DFS uses a LIFO stack rather than a FIFO queue, plunging down outgoing edges from the most recently discovered vertex until no unvisited neighbors remain, then backtracking.
+
+### 3. How It Works Internally
+
+KernGraph uses an **explicit iterative stack** (`ws.stack: Vec<NodeId>`) rather than Rust call-stack recursion, preventing stack overflows on deep graphs (such as million-node chains):
+
+1. Pushes `source` onto `ws.stack`.
+2. Pops `u`; skips if `ws.visited.test_and_set(u)` is `false` (already visited).
+3. Collects `u`'s neighbors into a reused `scratch_nbrs` buffer and pushes unvisited neighbors onto `ws.stack` in **reverse order**, so the first neighbor in adjacency order is popped first.
+4. Sets `ws.parents[vi]` when a neighbor is first queued if not already assigned.
+
+### 4. Time Complexity
+
+$O(V + E)$ for reachable vertices and edges (plus $O(V)$ workspace preparation over `node_capacity()`).
+
+### 5. Space Complexity
+
+$O(V + d_{\max})$ for `visited`, `parents`, `ws.stack` (in the worst case up to $O(V + E)$ duplicate stack entries before filtering on pop), and `scratch_nbrs` ($O(\text{max degree})$).
+
+### 6. Python Example
+
+```python
+import kerngraph as kg
+
+G = kg.IndexedGraph(num_nodes=5, directed=True)
+G.add_edges_from([(0, 1), (0, 2), (1, 3), (2, 4)])
+
+res = G.dfs(0)
+print("Order:", res["order"])
+print("Parents:", res["parents"])
+```
+
+### 7. Expected Output
+
+```text
+Order: [0, 1, 3, 2, 4]
+Parents: [None, 0, 0, 1, 2]
+```
+
+*(Note: on labelled `Graph` / `DiGraph`, `G.dfs(source)` returns `{"order": [...]}`.)*
+
+### 8. Practical Applications
+
+- Reachability analysis and graph exploration.
+- Foundation for cycle detection, Tarjan's strongly connected components, bridges, and articulation points.
+
+### 9. Limitations
+
+- Does not produce shortest paths; use `bfs()` or `shortest_path()` for minimum-hop paths.
+- On `Graph` / `DiGraph`, `dfs()` returns only `"order"` (use `IndexedGraph` / `CsrGraph` if you also need the `"parents"` array).

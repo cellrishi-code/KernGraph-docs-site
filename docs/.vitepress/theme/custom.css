@@ -1,0 +1,475 @@
+/* ==========================================================================
+   KernGraph documentation theme
+   Direction: classical editorial type, cool paper, ink text, one copper accent.
+   Glass is reserved for surfaces that float above content: navigation,
+   menus, search, the install command, and the figure/metadata panels.
+   ========================================================================== */
+
+/* ---------- 1. Tokens ---------------------------------------------------- */
+:root {
+  --kg-serif: "Newsreader Variable", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --vp-font-family-base: "Source Sans 3 Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --vp-font-family-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Paper and ink */
+  --vp-c-bg: #f2f3f5;
+  --vp-c-bg-alt: #eceef1;
+  --vp-c-bg-elv: #f8f9fa;
+  --vp-c-bg-soft: #e8eaee;
+
+  --vp-c-text-1: #1b2233;
+  --vp-c-text-2: #424a5e;
+  --vp-c-text-3: #6a7285;
+
+  --vp-c-border: #d4d8df;
+  --vp-c-divider: #d9dce2;
+  --vp-c-gutter: #d9dce2;
+
+  /* Copper accent: kept from the original brand, deepened for text contrast */
+  --vp-c-brand-1: #b04a12;
+  --vp-c-brand-2: #8f3a0c;
+  --vp-c-brand-3: #c85a1c;
+  --vp-c-brand-soft: rgba(176, 74, 18, 0.09);
+
+  --vp-code-block-bg: #eaecf0;
+  --vp-code-line-highlight-color: rgba(176, 74, 18, 0.08);
+
+  /* Glass */
+  --kg-glass-bg: rgba(249, 250, 251, 0.6);
+  --kg-glass-bg-strong: rgba(249, 250, 251, 0.82);
+  --kg-glass-edge: rgba(27, 34, 51, 0.09);
+  --kg-glass-shine: rgba(255, 255, 255, 0.75);
+  --kg-glass-shadow: 0 10px 30px -14px rgba(27, 34, 51, 0.28);
+  --kg-blur: blur(16px) saturate(150%);
+
+  /* Background lighting seen through the glass */
+  --kg-light-a: rgba(86, 112, 170, 0.14);
+  --kg-light-b: rgba(176, 74, 18, 0.07);
+
+  --kg-radius: 3px;
+  --kg-radius-float: 6px;
+
+  --vp-nav-bg-color: var(--kg-glass-bg);
+  --vp-sidebar-bg-color: var(--kg-glass-bg-strong);
+  --vp-local-nav-bg-color: var(--kg-glass-bg-strong);
+  --vp-local-search-bg: var(--kg-glass-bg-strong);
+  --vp-backdrop-bg-color: rgba(27, 34, 51, 0.35);
+  --vp-shadow-3: var(--kg-glass-shadow);
+}
+
+.dark {
+  --vp-c-bg: #0d1017;
+  --vp-c-bg-alt: #121621;
+  --vp-c-bg-elv: #161b27;
+  --vp-c-bg-soft: #1a2030;
+
+  --vp-c-text-1: #e8eaf0;
+  --vp-c-text-2: #c3c8d4;
+  --vp-c-text-3: #8d95a8;
+
+  --vp-c-border: #283042;
+  --vp-c-divider: #232a3a;
+  --vp-c-gutter: #232a3a;
+
+  --vp-c-brand-1: #e08a4f;
+  --vp-c-brand-2: #eaa06f;
+  --vp-c-brand-3: #c96f35;
+  --vp-c-brand-soft: rgba(224, 138, 79, 0.14);
+
+  --vp-code-block-bg: #121722;
+
+  --kg-glass-bg: rgba(22, 27, 39, 0.58);
+  --kg-glass-bg-strong: rgba(18, 22, 33, 0.82);
+  --kg-glass-edge: rgba(255, 255, 255, 0.08);
+  --kg-glass-shine: rgba(255, 255, 255, 0.07);
+  --kg-glass-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.7);
+
+  --kg-light-a: rgba(80, 110, 190, 0.16);
+  --kg-light-b: rgba(224, 138, 79, 0.07);
+
+  --vp-backdrop-bg-color: rgba(0, 0, 0, 0.6);
+}
+
+/* Browsers without backdrop-filter get a more opaque surface instead */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --kg-glass-bg: rgba(249, 250, 251, 0.94); }
+  .dark { --kg-glass-bg: rgba(22, 27, 39, 0.94); }
+}
+
+/* ---------- 2. Base ------------------------------------------------------ */
+/* The only decorative layer: soft light behind the glass, fixed to the viewport */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 34rem at 8% -10%, var(--kg-light-a), transparent 70%),
+    radial-gradient(46rem 28rem at 100% 0%, var(--kg-light-b), transparent 70%);
+}
+
+body {
+  font-size: 16.5px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--vp-c-brand-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- 3. Glass surfaces ------------------------------------------- */
+.VPNavBar:not(.home),
+.VPNavBar.home:not(.top),
+.VPNavBar.screen-open,
+.VPLocalNav,
+.VPMenu,
+.VPLocalSearchBox .shell,
+.VPSidebar,
+.vp-doc .custom-block,
+.kg-diagram-box,
+.kg-glass {
+  -webkit-backdrop-filter: var(--kg-blur);
+  backdrop-filter: var(--kg-blur);
+}
+
+/* Navigation bar: a single translucent layer (the default theme paints
+   several nested ones, which would stack their alpha) */
+.VPNavBar:not(.home),
+.VPNavBar.home:not(.top) {
+  background-color: var(--kg-glass-bg);
+  border-bottom: 1px solid var(--kg-glass-edge);
+  box-shadow: inset 0 -1px 0 var(--kg-glass-shine);
+}
+
+.VPNavBar:not(.home) .content-body,
+.VPNavBar:not(.home) .title,
+.VPNavBar.home:not(.top) .content-body {
+  background-color: transparent;
+}
+
+@media (min-width: 960px) {
+  .VPNavBar.has-sidebar .content,
+  .VPNavBar:not(.home.top) .content-body {
+    background-color: transparent;
+  }
+}
+
+.VPNavBar .divider {
+  display: none;
+}
+
+/* A closed dropdown can overhang the viewport edge at tablet widths */
+.VPNavBar {
+  overflow-x: clip;
+}
+
+.VPNavBarTitle .title {
+  font-family: var(--kg-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.VPNavBarMenuLink,
+.VPNavBarMenuGroup .button {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+}
+
+.VPNavBarMenuLink,
+.VPNavBarMenuGroup .button {
+  white-space: nowrap;
+}
+
+/* Tablet widths. The default theme styles these with scoped selectors, so
+   the rules below are prefixed to out-rank them. Below 960px the theme
+   already moves the theme switch and GitHub icon into the "..." menu. */
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink,
+.VPNavBar .VPNavBarMenuGroup .button {
+  white-space: nowrap;
+}
+
+@media (min-width: 960px) and (max-width: 1120px) {
+  .VPNavBar .VPNavBarMenu .VPNavBarMenuLink,
+  .VPNavBar .VPNavBarMenuGroup .button {
+    padding: 0 8px;
+    font-size: 13.5px;
+  }
+
+  .VPNavBar .VPNavBarSearch .DocSearch-Button-Placeholder,
+  .VPNavBar .VPNavBarSearch .DocSearch-Button-Keys {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 959px) {
+  .VPNavBar .VPNavBarMenu .VPNavBarMenuLink,
+  .VPNavBar .VPNavBarMenuGroup .button {
+    padding: 0 7px;
+    font-size: 13px;
+  }
+
+  .VPNavBar .VPNavBarSearch {
+    padding-left: 8px;
+  }
+
+  .VPNavBar .VPNavBarSearch .DocSearch-Button-Placeholder,
+  .VPNavBar .VPNavBarSearch .DocSearch-Button-Keys {
+    display: none;
+  }
+}
+
+.VPMenu {
+  border-radius: var(--kg-radius-float);
+  background-color: var(--kg-glass-bg-strong);
+  border: 1px solid var(--kg-glass-edge);
+  box-shadow: inset 0 1px 0 var(--kg-glass-shine), var(--kg-glass-shadow);
+}
+
+.VPLocalSearchBox .shell {
+  border: 1px solid var(--kg-glass-edge);
+  border-radius: var(--kg-radius-float);
+  box-shadow: inset 0 1px 0 var(--kg-glass-shine), var(--kg-glass-shadow);
+}
+
+.VPNavBarSearchButton {
+  border-radius: var(--kg-radius);
+}
+
+.VPSidebar {
+  border-right: 1px solid var(--kg-glass-edge);
+}
+
+.VPSidebarItem.level-0 > .item > .text {
+  font-family: var(--kg-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.VPSidebarItem.level-1 .text,
+.VPSidebarItem.level-2 .text {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.VPSidebarItem.is-active > .item .text {
+  font-weight: 600;
+}
+
+.VPDocAsideOutline .outline-title {
+  font-family: var(--kg-serif);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.VPDocAsideOutline .outline-link {
+  font-size: 13px;
+}
+
+/* ---------- 4. Document typography ------------------------------------- */
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.75;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3 {
+  font-family: var(--kg-serif);
+  font-weight: 500;
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc h1 {
+  font-size: 2.5rem;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  margin-bottom: 1.1rem;
+}
+
+.vp-doc h2 {
+  font-size: 1.7rem;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  margin: 52px 0 18px;
+  padding-top: 26px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+
+.vp-doc h3 {
+  font-size: 1.3rem;
+  line-height: 1.3;
+  letter-spacing: -0.006em;
+  margin: 34px 0 10px;
+}
+
+.vp-doc h4 {
+  font-size: 1.02rem;
+  font-weight: 600;
+  margin: 26px 0 6px;
+}
+
+.vp-doc a {
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  transition: text-decoration-color 0.15s ease, color 0.15s ease;
+}
+
+.vp-doc a:hover {
+  text-decoration-color: currentColor;
+}
+
+.vp-doc a.header-anchor {
+  text-decoration: none;
+}
+
+.vp-doc :not(pre) > code {
+  font-size: 0.86em;
+  color: var(--vp-c-text-1);
+  background-color: var(--vp-c-bg-soft);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--kg-radius);
+  padding: 0.08em 0.38em;
+}
+
+.vp-doc a > code {
+  color: var(--vp-c-brand-1);
+}
+
+.vp-doc blockquote {
+  border-left: 2px solid var(--vp-c-brand-1);
+  padding-left: 18px;
+  font-family: var(--kg-serif);
+  font-size: 1.08em;
+}
+
+/* Code inside headings sits lighter than body-text chips */
+.vp-doc h1 > code,
+.vp-doc h2 > code,
+.vp-doc h3 > code {
+  font-size: 0.82em;
+  background-color: transparent;
+  border-color: var(--vp-c-border);
+}
+
+/* Code: solid surfaces, so syntax colours stay exact */
+.vp-doc div[class*="language-"] {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--kg-radius);
+  margin: 20px 0;
+}
+
+.vp-doc [class*="language-"] code {
+  font-size: 0.86rem;
+}
+
+/* Long lines scroll inside the block instead of widening the page */
+.vp-doc div[class*="language-"],
+.vp-doc [class*="language-"] pre {
+  overflow-x: auto;
+}
+
+.vp-code-group .tabs {
+  border-radius: var(--kg-radius) var(--kg-radius) 0 0;
+}
+
+/* Tables: horizontal rules only, as in set type */
+.vp-doc table {
+  border-collapse: collapse;
+  font-size: 0.93rem;
+  margin: 22px 0;
+}
+
+.vp-doc tr,
+.vp-doc tr:nth-child(2n) {
+  background-color: transparent;
+  border-top: none;
+}
+
+.vp-doc th,
+.vp-doc td {
+  border: none;
+  border-bottom: 1px solid var(--vp-c-divider);
+  padding: 9px 14px 9px 0;
+  vertical-align: top;
+}
+
+.vp-doc th {
+  background-color: transparent;
+  border-bottom: 1.5px solid var(--vp-c-text-3);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+}
+
+/* Callouts: a translucent panel with a single edge rule */
+.vp-doc .custom-block {
+  border-radius: var(--kg-radius);
+  border-width: 0 0 0 2px;
+  border-style: solid;
+  padding: 14px 18px;
+  box-shadow: inset 0 1px 0 var(--kg-glass-shine);
+}
+
+.vp-doc .custom-block .custom-block-title {
+  font-family: var(--kg-serif);
+  font-size: 1.02rem;
+}
+
+/* Previous / next */
+.VPDocFooter .pager-link {
+  border-radius: var(--kg-radius);
+  background: var(--kg-glass-bg);
+  border: 1px solid var(--kg-glass-edge);
+  transition: border-color 0.15s ease;
+}
+
+.VPDocFooter .pager-link:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.VPFooter {
+  background: transparent;
+}
+
+/* ---------- 5. Figures (shared by the SVG diagram components) ----------- */
+.kg-diagram-box {
+  margin: 26px 0;
+  padding: 22px;
+  background: var(--kg-glass-bg);
+  border: 1px solid var(--kg-glass-edge);
+  border-radius: var(--kg-radius);
+  box-shadow: inset 0 1px 0 var(--kg-glass-shine), var(--kg-glass-shadow);
+  overflow-x: auto;
+}
+
+.kg-diagram-caption {
+  margin-top: 12px;
+  font-family: var(--kg-serif);
+  font-style: italic;
+  font-size: 0.9rem;
+  color: var(--vp-c-text-3);
+  text-align: center;
+}
