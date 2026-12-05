@@ -9,6 +9,9 @@ import QueryPipelineDiagram from './components/QueryPipelineDiagram.vue'
 import ComplexityBadge from './components/ComplexityBadge.vue'
 import ApiSearchFilter from './components/ApiSearchFilter.vue'
 import InstallCommand from './components/InstallCommand.vue'
+import ReportVisuals from './components/ReportVisuals.vue'
+import BenchmarkResultsTable from './components/BenchmarkResultsTable.vue'
+import FfiOverheadTable from './components/FfiOverheadTable.vue'
 
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/newsreader/wght-italic.css'
@@ -29,5 +32,8 @@ export default {
     app.component('ComplexityBadge', ComplexityBadge)
     app.component('ApiSearchFilter', ApiSearchFilter)
     app.component('InstallCommand', InstallCommand)
+    app.component('ReportVisuals', ReportVisuals)
+    app.component('BenchmarkResultsTable', BenchmarkResultsTable)
+    app.component('FfiOverheadTable', FfiOverheadTable)
   },
 } satisfies Theme

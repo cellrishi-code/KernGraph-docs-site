@@ -15,6 +15,7 @@ export const SECTION_LABELS: Record<string, string> = {
   api: 'Python API Reference',
   examples: 'Examples & Tutorials',
   benchmarks: 'Benchmarking',
+  reports: 'Reports',
   contributing: 'Contributing',
   roadmap: 'Roadmap & Limitations',
 }
@@ -28,4 +29,7 @@ export const PAGE_LABELS: Record<string, string> = {
   'algorithms/connectivity': 'Connectivity & Components',
   'algorithms/centrality': 'Centrality & PageRank',
   'algorithms/structure-and-trees': 'Spanning Trees, DAGs & Structure',
+  'reports/index': 'KernGraph vs NetworkX Report',
+  'reports/full-results': 'Complete Results (242 Rows)',
+  'reports/ffi-overhead': 'Rust vs Python FFI Overhead',
 }

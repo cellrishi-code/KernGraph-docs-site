@@ -23,6 +23,7 @@ export default defineConfig({
       { text: 'API Reference', link: '/api/' },
       { text: 'Examples', link: '/examples/' },
       { text: 'Benchmarks', link: '/benchmarks/' },
+      { text: 'Reports', link: '/reports/' },
       {
         text: 'v0.1.0',
         items: [
@@ -74,6 +75,15 @@ export default defineConfig({
           { text: 'Benchmarking', link: '/benchmarks/' },
           { text: 'Contributing', link: '/contributing/' },
           { text: 'Roadmap & Limitations', link: '/roadmap/' },
+        ],
+      },
+      {
+        text: 'Reports',
+        collapsed: false,
+        items: [
+          { text: 'KernGraph vs NetworkX Report', link: '/reports/' },
+          { text: 'Complete Results (242 Rows)', link: '/reports/full-results' },
+          { text: 'Rust vs Python FFI Overhead', link: '/reports/ffi-overhead' },
         ],
       },
     ],
