@@ -12,12 +12,17 @@ import InstallCommand from './components/InstallCommand.vue'
 import ReportVisuals from './components/ReportVisuals.vue'
 import BenchmarkResultsTable from './components/BenchmarkResultsTable.vue'
 import FfiOverheadTable from './components/FfiOverheadTable.vue'
+import HeroGraph from './components/HeroGraph.vue'
+import KgTabs from './components/KgTabs.vue'
+import TraversalPlayer from './components/TraversalPlayer.vue'
+import CsrExplorer from './components/CsrExplorer.vue'
 
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/newsreader/wght-italic.css'
 import '@fontsource-variable/source-sans-3'
 import '@fontsource-variable/jetbrains-mono'
 import './custom.css'
+import './enhance.css'
 import './home.css'
 
 export default {
@@ -35,5 +40,9 @@ export default {
     app.component('ReportVisuals', ReportVisuals)
     app.component('BenchmarkResultsTable', BenchmarkResultsTable)
     app.component('FfiOverheadTable', FfiOverheadTable)
+    app.component('HeroGraph', HeroGraph)
+    app.component('KgTabs', KgTabs)
+    app.component('TraversalPlayer', TraversalPlayer)
+    app.component('CsrExplorer', CsrExplorer)
   },
 } satisfies Theme

@@ -6,6 +6,9 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
 
 <div class="kg-home">
   <section class="kg-hero">
+    <HeroGraph />
+    <div class="kg-hero-inner">
+    <div class="kg-hero-copy">
     <div class="kg-hero-mark">
       <img class="kg-hero-logo kg-hero-logo-light" src="/logo.svg" alt="KernGraph logo" width="60" height="60" />
       <img class="kg-hero-logo kg-hero-logo-dark" src="/logo-dark.svg" alt="KernGraph logo" width="60" height="60" />
@@ -26,6 +29,8 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
       <li>Python 3.10 or newer</li>
       <li>Rust engine via PyO3</li>
     </ul>
+    </div>
+    </div>
   </section>
 
   <section class="kg-section">
@@ -49,7 +54,9 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
   <section class="kg-section">
     <h2 class="kg-section-title">Quick example</h2>
 
-```python
+<div class="vp-doc">
+
+```python{13-20}
 import kerngraph as kg
 
 # Dense integer-ID graph with zero Python label-dictionary overhead
@@ -72,6 +79,8 @@ res = (
 )
 print(res.to_dicts())
 ```
+
+</div>
 
   </section>
 

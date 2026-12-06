@@ -14,6 +14,10 @@ Explores a graph level-by-level starting from `source`, discovering all reachabl
 
 BFS maintains a FIFO frontier queue. Starting at hop distance $d = 0$ for `source`, every unvisited neighbor of a node at distance $d$ is discovered at distance $d + 1$ and appended to the back of the queue. Because edges have unit hop cost, the first time a vertex is reached is guaranteed to be a shortest unweighted path from `source`.
 
+Step through it on the same graph used in the Python example below:
+
+<TraversalPlayer algorithm="bfs" />
+
 ### 3. How It Works Internally
 
 1. Validates `graph.has_node(source)` (raises `KeyError` if missing).
@@ -78,6 +82,10 @@ Explores as far as possible along each branch from `source` before backtracking,
 ### 2. Conceptual Explanation
 
 DFS uses a LIFO stack rather than a FIFO queue, plunging down outgoing edges from the most recently discovered vertex until no unvisited neighbors remain, then backtracking.
+
+Here is the directed graph from the Python example below, one pop at a time:
+
+<TraversalPlayer algorithm="dfs" />
 
 ### 3. How It Works Internally
 

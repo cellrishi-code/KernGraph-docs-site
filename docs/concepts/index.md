@@ -61,6 +61,10 @@ Internally, KernGraph identifies every node with `NodeId(u32)` and every edge in
 
 <CsrLayoutDiagram />
 
+The same example, interactive. Select a node to see which slice of `destinations` holds its neighbours:
+
+<CsrExplorer />
+
 ### How CSR Works Internally
 
 1. **`offsets: Vec<usize>`** has length $V + 1$, monotonically non-decreasing, with `offsets[0] == 0` and `offsets[V] == M$ (total directed adjacency entries: $M = E$ for directed graphs, $M = 2E - \text{self\_loops}$ for undirected graphs).

@@ -1,6 +1,10 @@
 /* ==========================================================================
    KernGraph documentation theme
-   Direction: classical editorial type, cool paper, ink text, one copper accent.
+   Direction: classical editorial type on cool graph paper.
+   Two colours carry meaning:
+     blue   (--vp-c-brand-*)  structure: links, nodes, edges, rules. Taken from the logo.
+     copper (--kg-signal)     "you are here": the active TOC node, the current page in
+                              the sidebar, the reading-progress head, the BFS wavefront.
    Glass is reserved for surfaces that float above content: navigation,
    menus, search, the install command, and the figure/metadata panels.
    ========================================================================== */
@@ -26,14 +30,23 @@
   --vp-c-divider: #d9dce2;
   --vp-c-gutter: #d9dce2;
 
-  /* Copper accent: kept from the original brand, deepened for text contrast */
-  --vp-c-brand-1: #b04a12;
-  --vp-c-brand-2: #8f3a0c;
-  --vp-c-brand-3: #c85a1c;
-  --vp-c-brand-soft: rgba(176, 74, 18, 0.09);
+  /* Structure: logo blue, contrast-checked against the paper (5.6:1 for text) */
+  --vp-c-brand-1: #2b57cf;
+  --vp-c-brand-2: #1f43a8;
+  --vp-c-brand-3: #3b78f5;
+  --vp-c-brand-soft: rgba(43, 87, 207, 0.09);
+
+  /* Position: copper. Used for graphics and markers, never for running text. */
+  --kg-signal: #c2511a;
+  --kg-signal-rgb: 194 81 26;
+  --kg-graph-rgb: 43 87 207;
+  --kg-signal-soft: rgba(194, 81, 26, 0.12);
 
   --vp-code-block-bg: #eaecf0;
-  --vp-code-line-highlight-color: rgba(176, 74, 18, 0.08);
+  --vp-code-line-highlight-color: rgba(43, 87, 207, 0.08);
+
+  /* Graph paper */
+  --kg-grid: rgba(27, 34, 51, 0.045);
 
   /* Glass */
   --kg-glass-bg: rgba(249, 250, 251, 0.6);
@@ -44,8 +57,8 @@
   --kg-blur: blur(16px) saturate(150%);
 
   /* Background lighting seen through the glass */
-  --kg-light-a: rgba(86, 112, 170, 0.14);
-  --kg-light-b: rgba(176, 74, 18, 0.07);
+  --kg-light-a: rgba(59, 120, 245, 0.12);
+  --kg-light-b: rgba(194, 81, 26, 0.06);
 
   --kg-radius: 3px;
   --kg-radius-float: 6px;
@@ -72,12 +85,20 @@
   --vp-c-divider: #232a3a;
   --vp-c-gutter: #232a3a;
 
-  --vp-c-brand-1: #e08a4f;
-  --vp-c-brand-2: #eaa06f;
-  --vp-c-brand-3: #c96f35;
-  --vp-c-brand-soft: rgba(224, 138, 79, 0.14);
+  --vp-c-brand-1: #7fa6ff;
+  --vp-c-brand-2: #a6c0ff;
+  --vp-c-brand-3: #4d7df0;
+  --vp-c-brand-soft: rgba(127, 166, 255, 0.14);
+
+  --kg-signal: #f0a066;
+  --kg-signal-rgb: 240 160 102;
+  --kg-graph-rgb: 127 166 255;
+  --kg-signal-soft: rgba(240, 160, 102, 0.16);
 
   --vp-code-block-bg: #121722;
+  --vp-code-line-highlight-color: rgba(127, 166, 255, 0.11);
+
+  --kg-grid: rgba(255, 255, 255, 0.035);
 
   --kg-glass-bg: rgba(22, 27, 39, 0.58);
   --kg-glass-bg-strong: rgba(18, 22, 33, 0.82);
@@ -85,8 +106,8 @@
   --kg-glass-shine: rgba(255, 255, 255, 0.07);
   --kg-glass-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.7);
 
-  --kg-light-a: rgba(80, 110, 190, 0.16);
-  --kg-light-b: rgba(224, 138, 79, 0.07);
+  --kg-light-a: rgba(77, 125, 240, 0.16);
+  --kg-light-b: rgba(240, 160, 102, 0.06);
 
   --vp-backdrop-bg-color: rgba(0, 0, 0, 0.6);
 }
@@ -98,7 +119,9 @@
 }
 
 /* ---------- 2. Base ------------------------------------------------------ */
-/* The only decorative layer: soft light behind the glass, fixed to the viewport */
+/* The only decorative layer: soft light and graph-paper gridlines behind the glass.
+   Fixed to the viewport (painted once, never repainted on scroll) and faded out
+   toward the bottom so long reading never sits on a busy field. */
 body::before {
   content: "";
   position: fixed;
@@ -107,7 +130,11 @@ body::before {
   pointer-events: none;
   background:
     radial-gradient(60rem 34rem at 8% -10%, var(--kg-light-a), transparent 70%),
-    radial-gradient(46rem 28rem at 100% 0%, var(--kg-light-b), transparent 70%);
+    radial-gradient(46rem 28rem at 100% 0%, var(--kg-light-b), transparent 70%),
+    linear-gradient(var(--kg-grid) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, var(--kg-grid) 1px, transparent 1px) 0 0 / 56px 56px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 30%, transparent 82%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 30%, transparent 82%);
 }
 
 body {
@@ -306,12 +333,48 @@ body {
 }
 
 .vp-doc h2 {
+  position: relative;
   font-size: 1.7rem;
   line-height: 1.25;
   letter-spacing: -0.012em;
   margin: 52px 0 18px;
-  padding-top: 26px;
-  border-top: 1px solid var(--vp-c-divider);
+  padding-top: 28px;
+  border-top: none;
+}
+
+/* Section divider: a hairline that begins at a node, like the root of a tree */
+.vp-doc h2::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--vp-c-border) 0%, var(--vp-c-divider) 55%, transparent 100%);
+}
+
+.vp-doc h2::after {
+  content: "";
+  position: absolute;
+  top: -3.5px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--vp-c-bg);
+  border: 1.5px solid var(--vp-c-brand-1);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.vp-doc h2:hover::after {
+  background: var(--kg-signal);
+  border-color: var(--kg-signal);
+  transform: scale(1.25);
+}
+
+.vp-doc h2 .header-anchor {
+  top: 28px;
 }
 
 .vp-doc h3 {

@@ -1,0 +1,871 @@
+/* ==========================================================================
+   Interactive layer: reading choreography, code blocks, doc components.
+   Loaded after custom.css (tokens, base typography) and before home.css.
+
+   Motion rules for this file:
+     - animate only `transform` and `opacity` (GPU-composited)
+     - nothing runs on scroll except the progress bar's transform
+     - every transition is switched off under prefers-reduced-motion
+   ========================================================================== */
+
+/* ---------- 1. Reading progress ----------------------------------------- */
+.kg-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 60; /* above the VitePress nav (z-index 30) */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.kg-progress.is-on {
+  opacity: 1;
+}
+
+.kg-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--vp-c-brand-3), var(--vp-c-brand-1));
+  will-change: transform;
+}
+
+/* The head is a copper node riding the leading edge: "you are here" */
+.kg-progress-head {
+  position: absolute;
+  top: -2px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--kg-signal);
+  box-shadow: 0 0 0 3px var(--kg-signal-soft), 0 0 10px var(--kg-signal);
+  will-change: transform;
+}
+
+/* ---------- 2. Outline (right rail) as a graph path --------------------- */
+/* .aside-container clips overflow; leave room for the node to sit on the line */
+.VPDocAsideOutline {
+  padding-left: 6px;
+}
+
+.VPDocAsideOutline .content {
+  border-left: 1px solid var(--vp-c-divider);
+}
+
+/* The default marker is a 2px bar whose `top` VitePress animates; keep its box
+   and layer a node on it so the position maths is untouched. */
+.VPDocAsideOutline .outline-marker {
+  width: 2px;
+  background-color: var(--kg-signal);
+  box-shadow: 0 0 12px var(--kg-signal-soft);
+}
+
+.VPDocAsideOutline .outline-marker::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--vp-c-bg);
+  border: 2px solid var(--kg-signal);
+  box-shadow: 0 0 0 3px var(--kg-signal-soft);
+}
+
+.VPDocAsideOutline .outline-link {
+  transition: color 0.15s ease, transform 0.2s ease;
+}
+
+.VPDocAsideOutline .outline-link:hover {
+  transform: translateX(2px);
+}
+
+.VPDocAsideOutline .outline-link.active {
+  color: var(--vp-c-text-1);
+}
+
+.kg-aside-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--vp-c-divider);
+  font-size: 12.5px;
+  color: var(--vp-c-text-3);
+}
+
+.kg-aside-num {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: right;
+  font-family: var(--vp-font-family-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-2);
+}
+
+.kg-aside-top {
+  padding: 3px 0;
+  font: inherit;
+  color: var(--vp-c-text-2);
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--vp-c-border);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, opacity 0.2s ease;
+}
+
+.kg-aside-top:hover:not(:disabled) {
+  color: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-1);
+}
+
+.kg-aside-top:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ---------- 3. Sidebar: the current page is the "you are here" node ----- */
+.VPSidebarItem.is-active > .item > .link > .text,
+.VPSidebarItem.is-active > .item > .text {
+  color: var(--vp-c-brand-1);
+}
+
+.VPSidebarItem .indicator {
+  transition: background-color 0.2s ease;
+}
+
+.VPSidebarItem.is-active > .item > .indicator {
+  background-color: var(--kg-signal);
+}
+
+.VPSidebarItem.level-1 > .item > .link > .text,
+.VPSidebarItem.level-2 > .item > .link > .text {
+  transition: color 0.15s ease, transform 0.2s ease;
+}
+
+.VPSidebarItem.level-1 > .item > .link:hover > .text,
+.VPSidebarItem.level-2 > .item > .link:hover > .text {
+  transform: translateX(2px);
+}
+
+/* ---------- 4. Links, signatures and cross-references ------------------- */
+.vp-doc a:not(.header-anchor):hover {
+  color: var(--vp-c-brand-2);
+  text-decoration-thickness: 2px;
+}
+
+/* Inline code that links is a cross-reference: give it a visible response */
+.vp-doc a > code {
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.vp-doc a:hover > code {
+  background-color: var(--vp-c-brand-soft);
+  border-color: var(--vp-c-brand-1);
+}
+
+/* API reference: method and type names inside lists respond to the pointer, and
+   the signature block under each class heading reads as the entry's spine. */
+.vp-doc li > code:first-child,
+.vp-doc li > strong + code {
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.vp-doc li code:hover {
+  background-color: var(--vp-c-brand-soft);
+  border-color: var(--vp-c-brand-1);
+}
+
+.vp-doc h3 + div[class*="language-"] {
+  border-left: 2px solid var(--vp-c-brand-1);
+  transition: box-shadow 0.2s ease;
+}
+
+.vp-doc h3 + div[class*="language-"]:hover {
+  box-shadow: 0 0 0 3px var(--vp-c-brand-soft);
+}
+
+/* ---------- 5. Code blocks ---------------------------------------------- */
+/* Language badge: always visible, so you can see what you are copying */
+.vp-doc [class*="language-"] > span.lang {
+  top: 7px;
+  right: 44px;
+  padding: 1px 7px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--vp-c-text-3);
+  background: var(--vp-c-bg-elv);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--kg-radius);
+  opacity: 1;
+}
+
+.vp-doc [class*="language-"]:hover > button.copy + span.lang,
+.vp-doc [class*="language-"] > button.copy:focus + span.lang {
+  opacity: 1;
+  color: var(--vp-c-text-2);
+}
+
+/* Copy button: compact, and always present on touch screens (no hover there) */
+.vp-doc [class*="language-"] > button.copy {
+  top: 6px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  background-size: 16px;
+  border-radius: var(--kg-radius);
+}
+
+.vp-doc [class*="language-"] > button.copy.copied,
+.vp-doc [class*="language-"] > button.copy:hover.copied {
+  height: 30px;
+  border-radius: 0 var(--kg-radius) var(--kg-radius) 0;
+  border-color: var(--vp-c-brand-1);
+}
+
+.vp-doc [class*="language-"] > button.copy.copied::before,
+.vp-doc [class*="language-"] > button.copy:hover.copied::before {
+  height: 30px;
+  border-color: var(--vp-c-brand-1);
+  border-radius: var(--kg-radius) 0 0 var(--kg-radius);
+}
+
+@media (hover: none) {
+  .vp-doc [class*="language-"] > button.copy {
+    opacity: 1;
+  }
+}
+
+/* Keep the first line clear of the badge and button */
+.vp-doc [class*="language-"] pre code .line:first-child {
+  padding-right: 100px;
+}
+
+/* Highlighted lines (``` python {2,4-6} or // [!code highlight]) */
+.vp-doc [class*="language-"] .highlighted {
+  box-shadow: inset 2px 0 0 var(--vp-c-brand-1);
+}
+
+/* Code groups (::: code-group): quieter tab strip that matches the badge */
+.vp-code-group .tabs {
+  background: var(--vp-c-bg-soft);
+}
+
+.vp-code-group .tabs label {
+  font-size: 13px;
+  transition: color 0.15s ease;
+}
+
+.vp-code-group .tabs label:hover {
+  color: var(--vp-c-text-1);
+}
+
+.vp-code-group div[class*="language-"] {
+  border: none;
+  margin: 0;
+}
+
+/* ---------- 6. Expandable deep-dives (::: details) ---------------------- */
+.vp-doc details.custom-block {
+  border-left-color: var(--vp-c-border);
+}
+
+.vp-doc details.custom-block > summary {
+  position: relative;
+  padding-left: 22px;
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--kg-serif);
+  font-weight: 600;
+}
+
+.vp-doc details.custom-block > summary::-webkit-details-marker {
+  display: none;
+}
+
+.vp-doc details.custom-block > summary::before {
+  content: "";
+  position: absolute;
+  top: 0.55em;
+  left: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--vp-c-brand-1);
+  border-bottom: 1.5px solid var(--vp-c-brand-1);
+  transform: translateY(-50%) rotate(-45deg);
+  transition: transform 0.2s ease;
+}
+
+.vp-doc details.custom-block[open] > summary::before {
+  transform: translateY(-65%) rotate(45deg);
+}
+
+/* ---------- 7. Scroll reveal (armed by useReveal.ts) --------------------- */
+.kg-reveal {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.kg-reveal.kg-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- 8. <KgTabs> --------------------------------------------------- */
+.kg-tabs {
+  margin: 22px 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--kg-radius);
+  background: var(--kg-glass-bg);
+  -webkit-backdrop-filter: var(--kg-blur);
+  backdrop-filter: var(--kg-blur);
+  box-shadow: inset 0 1px 0 var(--kg-glass-shine);
+}
+
+.kg-tabs-list {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 0 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--vp-c-divider);
+  scrollbar-width: none;
+}
+
+.kg-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.kg-tab {
+  flex: none;
+  padding: 11px 12px 10px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--vp-c-text-3);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.kg-tab:hover {
+  color: var(--vp-c-text-1);
+}
+
+/* The list scrolls horizontally, which clips an outset ring: draw it inside the tab */
+.kg-tab:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--kg-radius);
+}
+
+.kg-tab.is-active {
+  color: var(--vp-c-brand-1);
+}
+
+/* Before the sliding bar is measured (SSR / first paint) the active tab underlines itself */
+.kg-tab.is-active.no-bar {
+  box-shadow: inset 0 -2px 0 var(--vp-c-brand-1);
+}
+
+.kg-tabs-bar {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 100px;
+  height: 2px;
+  background: var(--vp-c-brand-1);
+  transform-origin: 0 50%;
+  opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease;
+}
+
+.kg-tabs-bar.is-ready {
+  opacity: 1;
+}
+
+.kg-tabpanel {
+  padding: 4px 18px 6px;
+}
+
+.kg-tabpanel:focus-visible {
+  outline-offset: -2px;
+}
+
+.kg-tabpanel > :first-child {
+  margin-top: 14px;
+}
+
+.kg-tabpanel > :last-child {
+  margin-bottom: 12px;
+}
+
+.kg-tabpanel div[class*="language-"] {
+  margin: 14px 0;
+}
+
+/* ---------- 9. <TraversalPlayer> ---------------------------------------- */
+.kg-player {
+  margin: 26px 0;
+  padding: 0;
+  background: var(--kg-glass-bg);
+  -webkit-backdrop-filter: var(--kg-blur);
+  backdrop-filter: var(--kg-blur);
+  border: 1px solid var(--kg-glass-edge);
+  border-radius: var(--kg-radius);
+  box-shadow: inset 0 1px 0 var(--kg-glass-shine), var(--kg-glass-shadow);
+}
+
+.kg-player-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.kg-player-title {
+  font-family: var(--kg-serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+.kg-player-count {
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+  color: var(--vp-c-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.kg-player-body {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: 8px 26px;
+  align-items: center;
+  padding: 16px 18px 6px;
+}
+
+.kg-player-graph {
+  width: 100%;
+  height: auto;
+  color: var(--vp-c-text-3);
+  overflow: visible;
+}
+
+.kg-p-edge {
+  fill: none;
+  stroke: var(--vp-c-border);
+  stroke-width: 1.6;
+  color: var(--vp-c-border);
+  transition: stroke 0.25s ease, color 0.25s ease;
+}
+
+.kg-p-edge.is-tree {
+  stroke: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+  stroke-width: 2;
+}
+
+.kg-p-edge.is-look {
+  stroke: var(--kg-signal);
+  color: var(--kg-signal);
+  stroke-width: 2.2;
+}
+
+.kg-p-node circle {
+  fill: var(--vp-c-bg-elv);
+  stroke: var(--vp-c-border);
+  stroke-width: 1.6;
+  transition: fill 0.25s ease, stroke 0.25s ease;
+}
+
+.kg-p-node text {
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--vp-c-text-1);
+  transition: fill 0.25s ease;
+}
+
+.kg-p-node.is-queued circle {
+  fill: var(--vp-c-brand-soft);
+  stroke: var(--vp-c-brand-1);
+}
+
+.kg-p-node.is-visited circle {
+  fill: var(--vp-c-brand-1);
+  stroke: var(--vp-c-brand-1);
+}
+
+.kg-p-node.is-visited text {
+  fill: var(--vp-c-bg);
+}
+
+.kg-p-node.is-current circle {
+  fill: var(--kg-signal);
+  stroke: var(--kg-signal);
+  filter: drop-shadow(0 0 6px var(--kg-signal-soft));
+}
+
+.kg-p-node.is-current text {
+  fill: #fff;
+}
+
+.dark .kg-p-node.is-current text {
+  fill: #1a1209;
+}
+
+.kg-player-state {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.kg-p-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kg-p-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--vp-c-text-2);
+}
+
+.kg-p-label em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--vp-c-text-3);
+}
+
+.kg-p-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 28px;
+  align-items: center;
+}
+
+.kg-chip,
+.kg-kv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+  justify-content: center;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg-soft);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--kg-radius);
+}
+
+.kg-chip.is-done {
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  border-color: transparent;
+}
+
+.kg-kv b {
+  font-weight: 600;
+  color: var(--vp-c-text-3);
+}
+
+.kg-p-empty {
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--vp-c-text-3);
+}
+
+.kg-player .kg-player-note {
+  margin: 8px 18px 0;
+  padding: 10px 0 0;
+  min-height: 3.4em;
+  border-top: 1px solid var(--vp-c-divider);
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--vp-c-text-1);
+}
+
+.kg-player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 18px 16px;
+}
+
+.kg-player-controls button {
+  min-width: 4.5rem;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--vp-c-text-1);
+  background: transparent;
+  border: 1px solid var(--vp-c-border);
+  border-radius: var(--kg-radius);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.kg-player-controls button:hover:not(:disabled) {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+.kg-player-controls button.is-primary {
+  color: #fff;
+  background: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-1);
+}
+
+.dark .kg-player-controls button.is-primary {
+  color: #0b1020;
+}
+
+.kg-player-controls button.is-primary:hover:not(:disabled) {
+  color: #fff;
+  background: var(--vp-c-brand-2);
+  border-color: var(--vp-c-brand-2);
+}
+
+.dark .kg-player-controls button.is-primary:hover:not(:disabled) {
+  color: #0b1020;
+}
+
+.kg-player-controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .kg-player-body {
+    grid-template-columns: 1fr;
+  }
+
+  .kg-player-graph {
+    max-width: 360px;
+    margin: 0 auto;
+  }
+}
+
+/* ---------- 10. <CsrExplorer> ------------------------------------------- */
+.kg-csr {
+  margin: 26px 0;
+  padding: 18px;
+  background: var(--kg-glass-bg);
+  border: 1px solid var(--kg-glass-edge);
+  border-radius: var(--kg-radius);
+  box-shadow: inset 0 1px 0 var(--kg-glass-shine), var(--kg-glass-shadow);
+}
+
+.kg-csr-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 270px) minmax(0, 1fr);
+  gap: 14px 26px;
+  align-items: center;
+}
+
+.kg-csr-graph {
+  width: 100%;
+  height: auto;
+  color: var(--vp-c-border);
+  overflow: visible;
+}
+
+.kg-csr-edge {
+  fill: none;
+  stroke: var(--vp-c-border);
+  stroke-width: 1.6;
+  color: var(--vp-c-border);
+  transition: stroke 0.2s ease, color 0.2s ease;
+}
+
+.kg-csr-edge.is-on {
+  stroke: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+  stroke-width: 2.2;
+}
+
+.kg-csr-node {
+  cursor: pointer;
+}
+
+.kg-csr-node circle {
+  fill: var(--vp-c-bg-elv);
+  stroke: var(--vp-c-border);
+  stroke-width: 1.6;
+  transition: fill 0.2s ease, stroke 0.2s ease;
+}
+
+.kg-csr-node text {
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--vp-c-text-1);
+  pointer-events: none;
+}
+
+.kg-csr-node:hover circle {
+  stroke: var(--vp-c-brand-1);
+}
+
+.kg-csr-node.is-on circle {
+  fill: var(--kg-signal);
+  stroke: var(--kg-signal);
+}
+
+.kg-csr-node.is-on text {
+  fill: #fff;
+}
+
+.dark .kg-csr-node.is-on text {
+  fill: #1a1209;
+}
+
+.kg-csr-node:focus-visible {
+  outline: none;
+}
+
+.kg-csr-node:focus-visible circle {
+  stroke: var(--vp-c-brand-1);
+  stroke-width: 3;
+}
+
+.kg-csr-arrays {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.kg-csr-name {
+  display: block;
+  margin-bottom: 5px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--vp-c-text-2);
+}
+
+.kg-csr-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kg-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 46px;
+  padding: 4px 6px 5px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-border);
+  border-radius: var(--kg-radius);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.kg-cell small {
+  font-size: 10px;
+  color: var(--vp-c-text-3);
+}
+
+.kg-cell.is-on {
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-brand-soft);
+  border-color: var(--vp-c-brand-1);
+}
+
+.kg-csr-caption {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--vp-c-divider);
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--vp-c-text-1);
+}
+
+.kg-csr-caption code {
+  font-size: 0.86em;
+  white-space: nowrap;
+}
+
+.kg-csr-hint {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--kg-serif);
+  font-style: italic;
+  font-size: 0.9rem;
+  color: var(--vp-c-text-3);
+}
+
+@media (max-width: 640px) {
+  .kg-csr-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kg-csr-graph {
+    max-width: 270px;
+    margin: 0 auto;
+  }
+}
+
+/* ---------- 11. Motion preferences and print ---------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .kg-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .kg-progress-fill,
+  .kg-progress-head {
+    will-change: auto;
+  }
+
+  .VPDocAsideOutline .outline-link:hover,
+  .VPSidebarItem.level-1 > .item > .link:hover > .text,
+  .VPSidebarItem.level-2 > .item > .link:hover > .text {
+    transform: none;
+  }
+}
+
+@media print {
+  .kg-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .kg-progress,
+  .kg-aside-progress,
+  .kg-graph,
+  .kg-graph-readout,
+  .kg-player-controls {
+    display: none !important;
+  }
+}
