@@ -1,0 +1,3370 @@
+diff --git a/README.md b/README.md
+index f5dbfc9..f2ca1fb 100644
+--- a/README.md
++++ b/README.md
+@@ -72,3 +72,50 @@ Because `npm run docs:build` produces purely static HTML, CSS, and JavaScript fi
+ - **GitHub Pages** (`peaceiris/actions-gh-pages` or `actions/deploy-pages` publishing `docs-site/docs/.vitepress/dist`)
+ - **Cloudflare Pages** / **Netlify** / **Vercel** (build command: `npm run docs:build`, output directory: `docs/.vitepress/dist`, root directory: `docs-site`)
+ - Any static object store or web server (Nginx, Caddy, S3).
++
++## Theme architecture
++
++The site is VitePress with a custom theme in `docs/.vitepress/theme/`.
++
++| File | Role |
++| :--- | :--- |
++| `custom.css` | Design tokens (palette, type, glass), graph-paper background, document typography |
++| `enhance.css` | Interactive layer: reading progress, outline rail, code blocks, tabs, stepper, CSR explorer, reveal, print and reduced-motion rules |
++| `home.css` | Home page stage and sections |
++| `Layout.vue` | Wraps the default layout: progress bar, breadcrumbs, aside readout, scroll reveal |
++| `composables/` | `useReadingProgress` (shared state), `useReveal` (scroll reveal) |
++
++**Colour meaning.** Blue (`--vp-c-brand-*`, from the logo) is structure: links, nodes, edges, rules. Copper (`--kg-signal`) means "you are here": the active outline node, the current sidebar page, the reading-progress head, and the BFS wavefront. Keep that distinction when adding components.
++
++### Doc components
++
++````md
++<!-- Tabs for anything that is not a plain code group. Panels are real markdown. -->
++<KgTabs :tabs="[{ id: 'example', label: 'Example' }, { id: 'output', label: 'Output' }]">
++<template #example>
++
++```python
++print("hello")
++```
++
++</template>
++<template #output>
++
++Any markdown here.
++
++</template>
++</KgTabs>
++
++<!-- Step through BFS or DFS on the same graphs as the algorithm pages -->
++<TraversalPlayer algorithm="bfs" />
++<TraversalPlayer algorithm="dfs" />
++
++<!-- Interactive CSR layout (V=4, E=5 example from the figure) -->
++<CsrExplorer />
++````
++
++Leave a blank line before and after markdown inside `<template #id>` blocks. Expandable deep-dives use the built-in `::: details Title` container, which is styled in `enhance.css`. Highlight code lines with ` ```python{2,4-6} ` or a trailing `// [!code highlight]`.
++
++### Motion rules
++
++Animate only `transform` and `opacity`; nothing runs on scroll except the progress bar's transform; every effect is disabled under `prefers-reduced-motion`; the hero canvas pauses when off-screen or in a hidden tab. Math is rendered at build time by `markdown-it-mathjax3`.
+diff --git a/docs/.vitepress/config.ts b/docs/.vitepress/config.ts
+index e375174..4dc511f 100644
+--- a/docs/.vitepress/config.ts
++++ b/docs/.vitepress/config.ts
+@@ -1,4 +1,8 @@
+ import { defineConfig } from 'vitepress'
++import mathjax3 from 'markdown-it-mathjax3'
++
++// Tags emitted by MathJax's SVG output. Vue must treat them as native elements.
++const isMathTag = (tag: string) => tag.startsWith('mjx-')
+ 
+ export default defineConfig({
+   title: 'KernGraph',
+@@ -7,9 +11,20 @@ export default defineConfig({
+   cleanUrls: true,
+   lastUpdated: false,
+ 
++  // Docs use LaTeX ($O(V + E)$, $$ blocks) throughout; render it at build time.
++  markdown: {
++    config: (md) => {
++      // The plugin's typings target an older markdown-it than VitePress bundles; runtime is fine.
++      md.use(mathjax3 as never)
++    },
++  },
++  vue: {
++    template: { compilerOptions: { isCustomElement: isMathTag } },
++  },
++
+   head: [
+     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
+-    ['meta', { name: 'theme-color', content: '#b04a12' }],
++    ['meta', { name: 'theme-color', content: '#2b57cf' }],
+   ],
+ 
+   themeConfig: {
+diff --git a/docs/.vitepress/theme/Layout.vue b/docs/.vitepress/theme/Layout.vue
+index 29c3def..b543ee2 100644
+--- a/docs/.vitepress/theme/Layout.vue
++++ b/docs/.vitepress/theme/Layout.vue
+@@ -1,14 +1,30 @@
+ <script setup lang="ts">
++import { nextTick, onMounted } from 'vue'
+ import DefaultTheme from 'vitepress/theme'
++import { onContentUpdated } from 'vitepress'
+ import Breadcrumbs from './components/Breadcrumbs.vue'
++import ReadingProgress from './components/ReadingProgress.vue'
++import AsideProgress from './components/AsideProgress.vue'
++import { useReveal } from './composables/useReveal'
+ 
+ const { Layout } = DefaultTheme
++const reveal = useReveal()
++
++// Content is swapped on every client-side navigation, so (re)arm on each update.
++onMounted(() => nextTick(reveal.setup))
++onContentUpdated(() => nextTick(reveal.setup))
+ </script>
+ 
+ <template>
+   <Layout>
++    <template #layout-top>
++      <ReadingProgress />
++    </template>
+     <template #doc-before>
+       <Breadcrumbs />
+     </template>
++    <template #aside-outline-after>
++      <AsideProgress />
++    </template>
+   </Layout>
+ </template>
+diff --git a/docs/.vitepress/theme/components/AsideProgress.vue b/docs/.vitepress/theme/components/AsideProgress.vue
+new file mode 100644
+index 0000000..5202ad4
+--- /dev/null
++++ b/docs/.vitepress/theme/components/AsideProgress.vue
+@@ -0,0 +1,17 @@
++<script setup lang="ts">
++import { readingPercent, readingScrollable } from '../composables/useReadingProgress'
++
++function toTop() {
++  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
++  window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
++}
++</script>
++
++<template>
++  <div v-if="readingScrollable" class="kg-aside-progress">
++    <span class="kg-aside-pct"><span class="kg-aside-num">{{ readingPercent }}</span>% read</span>
++    <button type="button" class="kg-aside-top" :disabled="readingPercent < 3" @click="toTop">
++      Back to top
++    </button>
++  </div>
++</template>
+diff --git a/docs/.vitepress/theme/components/CsrExplorer.vue b/docs/.vitepress/theme/components/CsrExplorer.vue
+new file mode 100644
+index 0000000..174c8a8
+--- /dev/null
++++ b/docs/.vitepress/theme/components/CsrExplorer.vue
+@@ -0,0 +1,135 @@
++<script setup lang="ts">
++/**
++ * Interactive version of the CSR layout figure: pick a node and see exactly which slice of
++ * `destinations` holds its out-neighbours. Data is the figure's own example (V=4, E=5).
++ */
++import { computed, ref } from 'vue'
++
++const offsets = [0, 2, 3, 5, 5]
++const destinations = [1, 2, 2, 0, 3]
++const weights = [2.0, 1.5, 1.0, 3.0, 0.5]
++const pos: [number, number][] = [
++  [52, 52],
++  [208, 52],
++  [90, 138],
++  [214, 138],
++]
++
++const u = ref(0)
++const lo = computed(() => offsets[u.value])
++const hi = computed(() => offsets[u.value + 1])
++const slice = computed(() => destinations.slice(lo.value, hi.value))
++
++// Edge list in CSR order, so index k lines up with destinations[k].
++const edges = destinations.map((v, k) => ({ k, from: offsets.findIndex((_, i) => k >= offsets[i] && k < offsets[i + 1]), to: v }))
++
++function path(from: number, to: number) {
++  const [x1, y1] = pos[from]
++  const [x2, y2] = pos[to]
++  const dx = x2 - x1
++  const dy = y2 - y1
++  const len = Math.hypot(dx, dy)
++  const nx = -dy / len
++  const ny = dx / len
++  // Antiparallel pairs (0->2 and 2->0) are bowed apart so both stay visible.
++  const bow = edges.some((e) => e.from === to && e.to === from) ? 7 : 0
++  const r = 17
++  const sx = x1 + (dx / len) * r + nx * bow
++  const sy = y1 + (dy / len) * r + ny * bow
++  const ex = x2 - (dx / len) * (r + 6) + nx * bow
++  const ey = y2 - (dy / len) * (r + 6) + ny * bow
++  return `M${sx},${sy} L${ex},${ey}`
++}
++
++function onKey(e: KeyboardEvent, v: number) {
++  if (e.key === 'Enter' || e.key === ' ') {
++    e.preventDefault()
++    u.value = v
++  }
++}
++</script>
++
++<template>
++  <figure class="kg-csr kg-glass">
++    <div class="kg-csr-grid">
++      <svg class="kg-csr-graph" viewBox="0 0 270 190" role="group" aria-label="Directed example graph. Select a node.">
++        <defs>
++          <marker id="kg-csr-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
++            <path d="M0 1 L8 5 L0 9z" fill="currentColor" />
++          </marker>
++        </defs>
++        <path
++          v-for="e in edges"
++          :key="e.k"
++          :d="path(e.from, e.to)"
++          class="kg-csr-edge"
++          :class="{ 'is-on': e.from === u }"
++          marker-end="url(#kg-csr-arr)"
++        />
++        <g
++          v-for="(p, v) in pos"
++          :key="v"
++          class="kg-csr-node"
++          :class="{ 'is-on': u === v }"
++          :transform="`translate(${p[0]},${p[1]})`"
++          role="button"
++          tabindex="0"
++          :aria-pressed="u === v"
++          :aria-label="`Node ${v}`"
++          @click="u = v"
++          @keydown="onKey($event, v)"
++        >
++          <circle r="17" />
++          <text y="5" text-anchor="middle">{{ v }}</text>
++        </g>
++      </svg>
++
++      <div class="kg-csr-arrays">
++        <div class="kg-csr-arr">
++          <span class="kg-csr-name">offsets</span>
++          <div class="kg-csr-cells">
++            <span
++              v-for="(o, i) in offsets"
++              :key="i"
++              class="kg-cell"
++              :class="{ 'is-on': i === u || i === u + 1 }"
++            ><small>{{ i === 4 ? 'end' : `u=${i}` }}</small>{{ o }}</span>
++          </div>
++        </div>
++        <div class="kg-csr-arr">
++          <span class="kg-csr-name">destinations</span>
++          <div class="kg-csr-cells">
++            <span
++              v-for="(d, k) in destinations"
++              :key="k"
++              class="kg-cell"
++              :class="{ 'is-on': k >= lo && k < hi }"
++            ><small>[{{ k }}]</small>{{ d }}</span>
++          </div>
++        </div>
++        <div class="kg-csr-arr">
++          <span class="kg-csr-name">weights</span>
++          <div class="kg-csr-cells">
++            <span
++              v-for="(w, k) in weights"
++              :key="k"
++              class="kg-cell"
++              :class="{ 'is-on': k >= lo && k < hi }"
++            ><small>[{{ k }}]</small>{{ w.toFixed(1) }}</span>
++          </div>
++        </div>
++      </div>
++    </div>
++    <figcaption class="kg-csr-caption" role="status" aria-live="polite">
++      <template v-if="slice.length">
++        Neighbours of node <code>{{ u }}</code> are <code>destinations[offsets[{{ u }}]..offsets[{{ u + 1 }}]]</code> =
++        <code>destinations[{{ lo }}..{{ hi }}]</code> = <code>[{{ slice.join(', ') }}]</code>. One contiguous read.
++      </template>
++      <template v-else>
++        Node <code>{{ u }}</code> has no out-edges: <code>offsets[{{ u }}]</code> and <code>offsets[{{ u + 1 }}]</code> are both
++        <code>{{ lo }}</code>, so its slice <code>destinations[{{ lo }}..{{ hi }}]</code> is empty.
++      </template>
++      <span class="kg-csr-hint">Select a node to see its slice.</span>
++    </figcaption>
++  </figure>
++</template>
+diff --git a/docs/.vitepress/theme/components/HeroGraph.vue b/docs/.vitepress/theme/components/HeroGraph.vue
+new file mode 100644
+index 0000000..bb2079e
+--- /dev/null
++++ b/docs/.vitepress/theme/components/HeroGraph.vue
+@@ -0,0 +1,431 @@
++<script setup lang="ts">
++/**
++ * Ambient hero: a drifting node-and-edge field that you can poke.
++ *  - move the pointer: nearby edges and nodes brighten
++ *  - click a node (or press "Run BFS"): a breadth-first wavefront crosses the graph
++ *    level by level, drawn in the "you are here" signal colour
++ *
++ * Rendering is a single <canvas> (no DOM per node), paused when off-screen or when the tab
++ * is hidden, and static under prefers-reduced-motion. The canvas is decorative (aria-hidden);
++ * the "Run BFS" button is the keyboard path to the same interaction.
++ */
++import { onBeforeUnmount, onMounted, ref } from 'vue'
++
++const cv = ref<HTMLCanvasElement>()
++const status = ref('Click any node to run a breadth-first search from it.')
++const interacted = ref(false)
++
++let engine: Engine | undefined
++
++onMounted(() => {
++  const canvas = cv.value
++  const hero = canvas?.closest<HTMLElement>('.kg-hero')
++  if (!canvas || !hero) return
++  engine = createEngine(
++    hero,
++    canvas,
++    (s) => (status.value = s),
++    () => (interacted.value = true),
++  )
++})
++onBeforeUnmount(() => engine?.destroy())
++
++function runAgain() {
++  interacted.value = true
++  engine?.runRandom()
++}
++
++/* -------------------------------------------------------------------------- */
++
++interface Engine {
++  destroy(): void
++  runRandom(): void
++}
++
++function mulberry32(seed: number) {
++  let a = seed >>> 0
++  return () => {
++    a = (a + 0x6d2b79f5) >>> 0
++    let t = a
++    t = Math.imul(t ^ (t >>> 15), t | 1)
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
++  }
++}
++
++const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
++
++function createEngine(
++  hero: HTMLElement,
++  canvas: HTMLCanvasElement,
++  say: (s: string) => void,
++  onUser: () => void,
++): Engine {
++  const ctx = canvas.getContext('2d')!
++  const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
++
++  // Timings (ms)
++  const STEP = 150 // one BFS level
++  const HOLD = 1900 // how long a visited node/edge stays lit
++  const RING = 620 // arrival ring
++
++  let W = 0
++  let H = 0
++  let n = 0
++  let ne = 0
++  let bx = new Float32Array(0)
++  let by = new Float32Array(0)
++  let ph = new Float32Array(0)
++  let amp = new Float32Array(0)
++  let spd = new Float32Array(0)
++  let x = new Float32Array(0)
++  let y = new Float32Array(0)
++  let deg = new Uint8Array(0)
++  let ea = new Int32Array(0)
++  let eb = new Int32Array(0)
++  let adj: number[][] = []
++
++  let lvl = new Int16Array(0)
++  let par = new Int32Array(0)
++  let bfs: { src: number; t0: number; max: number; reached: number; still: boolean } | null = null
++
++  let px = -9999
++  let py = -9999
++  let originX = 0
++  let originY = 0
++  let blue = 'rgb(43,87,207)'
++  let signal = 'rgb(194,81,26)'
++
++  let raf = 0
++  let visible = true
++  let touched = false
++  let demoTimer = 0
++
++  const rgb = (token: string) =>
++    `rgb(${getComputedStyle(document.documentElement).getPropertyValue(token).trim().split(/\s+/).join(',')})`
++
++  function readColours() {
++    blue = rgb('--kg-graph-rgb')
++    signal = rgb('--kg-signal-rgb')
++  }
++
++  function layout() {
++    // A relayout (fonts swapping in, window resize) must not cut a running wave short.
++    const carry = bfs ? { src: bfs.src, t0: bfs.t0 } : null
++    const r = hero.getBoundingClientRect()
++    W = Math.max(1, Math.round(r.width))
++    H = Math.max(1, Math.round(r.height))
++    const dpr = Math.min(window.devicePixelRatio || 1, 2)
++    canvas.width = Math.round(W * dpr)
++    canvas.height = Math.round(H * dpr)
++    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
++
++    // One jittered node per grid cell keeps the field even without clumps.
++    const cell = Math.max(76, Math.sqrt((W * H) / 150))
++    const cols = Math.ceil(W / cell) + 1
++    const rows = Math.ceil(H / cell) + 1
++    const rand = mulberry32(0x4b47)
++    const px_: number[] = []
++    const py_: number[] = []
++    for (let r_ = 0; r_ < rows; r_++) {
++      for (let c = 0; c < cols; c++) {
++        if (rand() < 0.14) continue
++        px_.push((c + 0.15 + 0.7 * rand() - 0.5) * cell)
++        py_.push((r_ + 0.15 + 0.7 * rand() - 0.5) * cell)
++      }
++    }
++    n = px_.length
++    bx = Float32Array.from(px_)
++    by = Float32Array.from(py_)
++    ph = new Float32Array(n)
++    amp = new Float32Array(n)
++    spd = new Float32Array(n)
++    for (let i = 0; i < n; i++) {
++      ph[i] = rand() * Math.PI * 2
++      amp[i] = 3 + rand() * 4
++      spd[i] = 0.22 + rand() * 0.28
++    }
++    x = Float32Array.from(bx)
++    y = Float32Array.from(by)
++
++    // Edges: each node links to its nearest couple of neighbours (occasionally a third).
++    const seen = new Set<number>()
++    const A: number[] = []
++    const B: number[] = []
++    adj = Array.from({ length: n }, () => [])
++    deg = new Uint8Array(n)
++    const reach = cell * 1.9
++    for (let i = 0; i < n; i++) {
++      const near: [number, number][] = []
++      for (let j = 0; j < n; j++) {
++        if (j === i) continue
++        const d = Math.hypot(bx[i] - bx[j], by[i] - by[j])
++        if (d < reach) near.push([d, j])
++      }
++      near.sort((p, q) => p[0] - q[0])
++      const take = rand() < 0.35 ? 3 : 2
++      for (let k = 0; k < Math.min(take, near.length); k++) {
++        const j = near[k][1]
++        const key = i < j ? i * n + j : j * n + i
++        if (seen.has(key)) continue
++        seen.add(key)
++        A.push(i)
++        B.push(j)
++        adj[i].push(j)
++        adj[j].push(i)
++        deg[i]++
++        deg[j]++
++      }
++    }
++    ne = A.length
++    ea = Int32Array.from(A)
++    eb = Int32Array.from(B)
++    lvl = new Int16Array(n)
++    par = new Int32Array(n)
++    bfs = null
++    if (carry && carry.src < n) startBfs(carry.src, carry.t0, false)
++  }
++
++  function nearest(qx: number, qy: number, within: number) {
++    let best = -1
++    let bd = within
++    for (let i = 0; i < n; i++) {
++      const d = Math.hypot(x[i] - qx, y[i] - qy)
++      if (d < bd) {
++        bd = d
++        best = i
++      }
++    }
++    return best
++  }
++
++  function runBfs(src: number) {
++    startBfs(src, performance.now(), true)
++    if (!raf) draw(performance.now())
++  }
++
++  function startBfs(src: number, t0: number, announce: boolean) {
++    lvl.fill(-1)
++    par.fill(-1)
++    lvl[src] = 0
++    const q = [src]
++    let max = 0
++    for (let h = 0; h < q.length; h++) {
++      const u = q[h]
++      for (const v of adj[u]) {
++        if (lvl[v] < 0) {
++          lvl[v] = lvl[u] + 1
++          par[v] = u
++          if (lvl[v] > max) max = lvl[v]
++          q.push(v)
++        }
++      }
++    }
++    bfs = { src, t0, max, reached: q.length, still: calm.matches }
++    if (announce) {
++      say(
++        `Breadth-first search from node ${src}: visited ${q.length} of ${n} nodes across ${max} ${max === 1 ? 'level' : 'levels'}.`,
++      )
++    }
++  }
++
++  function draw(now: number) {
++    const r = hero.getBoundingClientRect()
++    originX = r.left
++    originY = r.top
++    ctx.clearRect(0, 0, W, H)
++
++    if (!calm.matches) {
++      const t = now / 1000
++      for (let i = 0; i < n; i++) {
++        x[i] = bx[i] + amp[i] * Math.sin(t * spd[i] + ph[i])
++        y[i] = by[i] + amp[i] * Math.cos(t * spd[i] * 0.8 + ph[i] * 1.3)
++      }
++    }
++
++    const mx = px - originX
++    const my = py - originY
++    const probe = 150
++
++    // Resting edges, brightened near the pointer.
++    ctx.strokeStyle = blue
++    ctx.lineWidth = 1
++    for (let e = 0; e < ne; e++) {
++      const a = ea[e]
++      const b = eb[e]
++      const d = Math.hypot((x[a] + x[b]) / 2 - mx, (y[a] + y[b]) / 2 - my)
++      ctx.globalAlpha = 0.17 + (d < probe ? (1 - d / probe) * 0.42 : 0)
++      ctx.beginPath()
++      ctx.moveTo(x[a], y[a])
++      ctx.lineTo(x[b], y[b])
++      ctx.stroke()
++    }
++
++    // Resting nodes.
++    ctx.fillStyle = blue
++    for (let i = 0; i < n; i++) {
++      const d = Math.hypot(x[i] - mx, y[i] - my)
++      const boost = d < 130 ? 1 - d / 130 : 0
++      ctx.globalAlpha = 0.5 + boost * 0.45
++      ctx.beginPath()
++      ctx.arc(x[i], y[i], 2 + (deg[i] >= 4 ? 0.8 : 0) + boost * 1.8, 0, Math.PI * 2)
++      ctx.fill()
++    }
++
++    // BFS wavefront.
++    if (bfs) {
++      const { t0, still, src, max } = bfs
++      ctx.strokeStyle = signal
++      ctx.lineWidth = 1.4
++      for (let v = 0; v < n; v++) {
++        const l = lvl[v]
++        if (l <= 0) continue
++        const start = t0 + (l - 1) * STEP
++        const prog = still ? 1 : clamp01((now - start) / STEP)
++        if (prog <= 0) continue
++        const fade = still ? 0.85 : 1 - clamp01((now - (start + STEP)) / HOLD)
++        if (fade <= 0) continue
++        const u = par[v]
++        ctx.globalAlpha = 0.72 * fade
++        ctx.beginPath()
++        ctx.moveTo(x[u], y[u])
++        ctx.lineTo(x[u] + (x[v] - x[u]) * prog, y[u] + (y[v] - y[u]) * prog)
++        ctx.stroke()
++      }
++
++      ctx.fillStyle = signal
++      ctx.lineWidth = 1.2
++      for (let v = 0; v < n; v++) {
++        const l = lvl[v]
++        if (l < 0) continue
++        const arrive = t0 + l * STEP
++        if (!still && now < arrive) continue
++        const age = still ? RING : now - arrive
++        const fade = still ? 0.85 : 1 - clamp01(age / HOLD)
++        if (fade <= 0) continue
++        ctx.globalAlpha = 0.9 * fade
++        ctx.beginPath()
++        ctx.arc(x[v], y[v], v === src ? 4.2 : 2.8, 0, Math.PI * 2)
++        ctx.fill()
++        if (age < RING) {
++          const k = age / RING
++          ctx.globalAlpha = (1 - k) * 0.45
++          ctx.strokeStyle = signal
++          ctx.beginPath()
++          ctx.arc(x[v], y[v], 4 + k * 14, 0, Math.PI * 2)
++          ctx.stroke()
++        }
++      }
++      if (!still && now > t0 + (max + 1) * STEP + HOLD) bfs = null
++    }
++    ctx.globalAlpha = 1
++  }
++
++  function tick(now: number) {
++    raf = 0
++    draw(now)
++    if (shouldRun()) raf = requestAnimationFrame(tick)
++  }
++  const shouldRun = () => visible && !document.hidden && !calm.matches
++  function sync() {
++    if (shouldRun()) {
++      if (!raf) raf = requestAnimationFrame(tick)
++    } else {
++      if (raf) cancelAnimationFrame(raf)
++      raf = 0
++      draw(performance.now())
++    }
++  }
++
++  /* ---- input ---------------------------------------------------------- */
++  const onMove = (e: PointerEvent) => {
++    px = e.clientX
++    py = e.clientY
++    hero.classList.toggle('kg-near-node', nearest(px - originX, py - originY, 22) >= 0)
++  }
++  const onLeave = () => {
++    px = py = -9999
++    hero.classList.remove('kg-near-node')
++  }
++  const onClick = (e: MouseEvent) => {
++    if ((e.target as HTMLElement).closest('a, button, input, code, pre')) return
++    if (String(window.getSelection())) return // don't hijack text selection
++    const i = nearest(e.clientX - originX, e.clientY - originY, (e as PointerEvent).pointerType === 'touch' ? 40 : 28)
++    if (i >= 0) {
++      touched = true
++      onUser()
++      runBfs(i)
++    }
++  }
++
++  /* ---- lifecycle ------------------------------------------------------ */
++  let resizeFrame = 0
++  const ro = new ResizeObserver((entries) => {
++    const box = entries[entries.length - 1].contentRect
++    if (Math.abs(box.width - W) < 1 && Math.abs(box.height - H) < 1) return
++    cancelAnimationFrame(resizeFrame)
++    resizeFrame = requestAnimationFrame(() => {
++      layout()
++      sync()
++    })
++  })
++  const io = new IntersectionObserver((entries) => {
++    visible = entries[entries.length - 1].isIntersecting
++    sync()
++  })
++  const themeWatch = new MutationObserver(() => {
++    readColours()
++    if (!raf) draw(performance.now())
++  })
++  const onVisibility = () => sync()
++
++  readColours()
++  layout()
++  ro.observe(hero)
++  io.observe(hero)
++  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
++  hero.addEventListener('pointermove', onMove, { passive: true })
++  hero.addEventListener('pointerleave', onLeave, { passive: true })
++  hero.addEventListener('click', onClick)
++  document.addEventListener('visibilitychange', onVisibility)
++  calm.addEventListener('change', sync)
++  sync()
++
++  // One orchestrated moment on load: a single wave from the right of the stage.
++  if (!calm.matches) {
++    demoTimer = window.setTimeout(() => {
++      if (!touched && visible) runBfs(nearest(W * 0.74, H * 0.5, Infinity))
++    }, 900)
++  }
++
++  return {
++    runRandom() {
++      touched = true
++      if (n) runBfs(Math.floor(Math.random() * n))
++    },
++    destroy() {
++      clearTimeout(demoTimer)
++      cancelAnimationFrame(raf)
++      cancelAnimationFrame(resizeFrame)
++      ro.disconnect()
++      io.disconnect()
++      themeWatch.disconnect()
++      hero.removeEventListener('pointermove', onMove)
++      hero.removeEventListener('pointerleave', onLeave)
++      hero.removeEventListener('click', onClick)
++      document.removeEventListener('visibilitychange', onVisibility)
++      calm.removeEventListener('change', sync)
++    },
++  }
++}
++</script>
++
++<template>
++  <div class="kg-graph" aria-hidden="true">
++    <canvas ref="cv" />
++  </div>
++  <div class="kg-graph-readout">
++    <span class="kg-graph-status" role="status" :aria-live="interacted ? 'polite' : 'off'">{{ status }}</span>
++    <button type="button" class="kg-graph-run" @click="runAgain">Run BFS</button>
++  </div>
++</template>
+diff --git a/docs/.vitepress/theme/components/KgTabs.vue b/docs/.vitepress/theme/components/KgTabs.vue
+new file mode 100644
+index 0000000..43c2e16
+--- /dev/null
++++ b/docs/.vitepress/theme/components/KgTabs.vue
+@@ -0,0 +1,107 @@
++<script setup lang="ts">
++/**
++ * Generic tabbed view for anything that is not a plain code group:
++ * Example / Output / Performance, Quickstart / Advanced, and so on.
++ *
++ *   <KgTabs :tabs="[{ id: 'basic', label: 'Quickstart' }, { id: 'adv', label: 'Advanced' }]">
++ *   <template #basic>
++ *
++ *   Markdown here (leave blank lines around it).
++ *
++ *   </template>
++ *   <template #adv> ... </template>
++ *   </KgTabs>
++ *
++ * All panels are rendered into the HTML (hidden with v-show) so search indexing,
++ * find-in-page fallbacks and no-JS output still contain every tab.
++ */
++import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
++
++const props = defineProps<{ tabs: { id: string; label: string }[] }>()
++
++const active = ref(props.tabs[0]?.id ?? '')
++const list = ref<HTMLElement>()
++const buttons = ref<HTMLButtonElement[]>([])
++const uid = `kgtabs-${Math.random().toString(36).slice(2, 8)}`
++const bar = ref({ x: 0, w: 0, ready: false })
++let ro: ResizeObserver | undefined
++
++function place() {
++  const i = props.tabs.findIndex((t) => t.id === active.value)
++  const el = buttons.value[i]
++  if (!el) return
++  bar.value = { x: el.offsetLeft, w: el.offsetWidth, ready: true }
++}
++
++function select(id: string, focus = false) {
++  active.value = id
++  if (focus) {
++    const i = props.tabs.findIndex((t) => t.id === id)
++    nextTick(() => buttons.value[i]?.focus())
++  }
++}
++
++function onKey(e: KeyboardEvent) {
++  const i = props.tabs.findIndex((t) => t.id === active.value)
++  const last = props.tabs.length - 1
++  let next = -1
++  if (e.key === 'ArrowRight') next = i === last ? 0 : i + 1
++  else if (e.key === 'ArrowLeft') next = i === 0 ? last : i - 1
++  else if (e.key === 'Home') next = 0
++  else if (e.key === 'End') next = last
++  if (next < 0) return
++  e.preventDefault()
++  select(props.tabs[next].id, true)
++}
++
++watch(active, () => nextTick(place))
++onMounted(() => {
++  place()
++  if (list.value) {
++    ro = new ResizeObserver(place)
++    ro.observe(list.value)
++  }
++})
++onBeforeUnmount(() => ro?.disconnect())
++</script>
++
++<template>
++  <div class="kg-tabs">
++    <div ref="list" class="kg-tabs-list" role="tablist" @keydown="onKey">
++      <button
++        v-for="t in tabs"
++        :id="`${uid}-tab-${t.id}`"
++        :key="t.id"
++        ref="buttons"
++        type="button"
++        role="tab"
++        class="kg-tab"
++        :class="{ 'is-active': active === t.id, 'no-bar': !bar.ready }"
++        :aria-selected="active === t.id"
++        :aria-controls="`${uid}-panel-${t.id}`"
++        :tabindex="active === t.id ? 0 : -1"
++        @click="select(t.id)"
++      >
++        {{ t.label }}
++      </button>
++      <span
++        class="kg-tabs-bar"
++        :class="{ 'is-ready': bar.ready }"
++        :style="{ transform: `translate3d(${bar.x}px,0,0) scaleX(${bar.w / 100})` }"
++        aria-hidden="true"
++      />
++    </div>
++    <div
++      v-for="t in tabs"
++      v-show="active === t.id"
++      :id="`${uid}-panel-${t.id}`"
++      :key="t.id"
++      class="kg-tabpanel"
++      role="tabpanel"
++      tabindex="0"
++      :aria-labelledby="`${uid}-tab-${t.id}`"
++    >
++      <slot :name="t.id" />
++    </div>
++  </div>
++</template>
+diff --git a/docs/.vitepress/theme/components/ReadingProgress.vue b/docs/.vitepress/theme/components/ReadingProgress.vue
+new file mode 100644
+index 0000000..41a9a62
+--- /dev/null
++++ b/docs/.vitepress/theme/components/ReadingProgress.vue
+@@ -0,0 +1,86 @@
++<script setup lang="ts">
++import { onBeforeUnmount, onMounted, ref } from 'vue'
++import { onContentUpdated } from 'vitepress'
++import { readingPercent, readingScrollable } from '../composables/useReadingProgress'
++
++const fill = ref<HTMLElement>()
++const head = ref<HTMLElement>()
++
++// Geometry is cached and only re-measured on resize / content change,
++// so the scroll handler never reads layout.
++let docTop = 0
++let docHeight = 0
++let navH = 64
++let vw = 0
++let vh = 0
++let frame = 0
++let ro: ResizeObserver | undefined
++let observed: Element | null = null
++
++function measure() {
++  const doc = document.querySelector<HTMLElement>('.VPDoc .vp-doc')
++  vw = window.innerWidth
++  vh = window.innerHeight
++  if (!doc) {
++    docHeight = 0
++    readingScrollable.value = false
++    paint(0)
++    return
++  }
++  navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vp-nav-height')) || 64
++  const rect = doc.getBoundingClientRect()
++  docTop = rect.top + window.scrollY - navH
++  docHeight = rect.height
++  readingScrollable.value = docHeight > vh - navH + 40
++  if (doc !== observed) {
++    ro?.disconnect()
++    ro = new ResizeObserver(() => schedule(true))
++    ro.observe(doc)
++    observed = doc
++  }
++  update()
++}
++
++function paint(p: number) {
++  if (fill.value) fill.value.style.transform = `scaleX(${p})`
++  if (head.value) head.value.style.transform = `translate3d(${p * vw}px,0,0)`
++  const pct = Math.round(p * 100)
++  if (pct !== readingPercent.value) readingPercent.value = pct
++}
++
++function update() {
++  frame = 0
++  if (!readingScrollable.value) return paint(0)
++  const span = docHeight - (vh - navH)
++  const p = Math.min(1, Math.max(0, (window.scrollY - docTop) / span))
++  paint(p)
++}
++
++function schedule(remeasure = false) {
++  if (frame) return
++  frame = requestAnimationFrame(remeasure ? measure : update)
++}
++
++const onScroll = () => schedule()
++const onResize = () => schedule(true)
++
++onMounted(() => {
++  window.addEventListener('scroll', onScroll, { passive: true })
++  window.addEventListener('resize', onResize, { passive: true })
++  measure()
++})
++onContentUpdated(() => requestAnimationFrame(measure))
++onBeforeUnmount(() => {
++  window.removeEventListener('scroll', onScroll)
++  window.removeEventListener('resize', onResize)
++  ro?.disconnect()
++  cancelAnimationFrame(frame)
++})
++</script>
++
++<template>
++  <div class="kg-progress" :class="{ 'is-on': readingScrollable }" aria-hidden="true">
++    <div ref="fill" class="kg-progress-fill" />
++    <div ref="head" class="kg-progress-head" />
++  </div>
++</template>
+diff --git a/docs/.vitepress/theme/components/TraversalPlayer.vue b/docs/.vitepress/theme/components/TraversalPlayer.vue
+new file mode 100644
+index 0000000..678f393
+--- /dev/null
++++ b/docs/.vitepress/theme/components/TraversalPlayer.vue
+@@ -0,0 +1,288 @@
++<script setup lang="ts">
++/**
++ * Step-through BFS / DFS on the exact example graphs used in the algorithm pages,
++ * following the same rules KernGraph documents:
++ *   BFS  - FIFO queue; a node is marked visited when it is *discovered*.
++ *   DFS  - explicit LIFO stack; a node is marked visited when it is *popped*; neighbours
++ *          are pushed in reverse so the first neighbour in adjacency order pops first.
++ */
++import { computed, onBeforeUnmount, ref } from 'vue'
++
++const props = defineProps<{ algorithm: 'bfs' | 'dfs' }>()
++
++interface Step {
++  note: string
++  current: string | null
++  frontier: string[] // BFS: front -> back. DFS: top of stack first.
++  visited: string[] // visit order so far
++  seen: string[] // discovered/queued (BFS) so far
++  tree: [string, string][] // tree edges found so far (parent, child)
++  info: Record<string, string> // BFS distances / DFS parents so far
++  look?: [string, string][] // edges examined this step
++}
++
++const isBfs = props.algorithm === 'bfs'
++
++// Same examples as the "Python Example" blocks on the traversal page.
++const nodes = isBfs ? ['A', 'B', 'C', 'D', 'E'] : ['0', '1', '2', '3', '4']
++const edges: [string, string][] = isBfs
++  ? [['A', 'B'], ['A', 'C'], ['B', 'D'], ['C', 'E']]
++  : [['0', '1'], ['0', '2'], ['1', '3'], ['2', '4']]
++const directed = !isBfs
++const root = nodes[0]
++const pos: Record<string, [number, number]> = {
++  [nodes[0]]: [180, 34],
++  [nodes[1]]: [96, 104],
++  [nodes[2]]: [264, 104],
++  [nodes[3]]: [96, 174],
++  [nodes[4]]: [264, 174],
++}
++
++const adj = (u: string) =>
++  edges.flatMap(([a, b]) => (a === u ? [b] : !directed && b === u ? [a] : []))
++
++function build(): Step[] {
++  const out: Step[] = []
++  const tree: [string, string][] = []
++  const info: Record<string, string> = {}
++  const visited: string[] = []
++
++  if (isBfs) {
++    const seen = [root]
++    const queue = [root]
++    info[root] = '0'
++    out.push({
++      note: `Mark ${root} visited at distance 0 and push it onto the queue.`,
++      current: null,
++      frontier: [...queue],
++      visited: [],
++      seen: [...seen],
++      tree: [],
++      info: { ...info },
++    })
++    while (queue.length) {
++      const u = queue.shift()!
++      visited.push(u)
++      const found: string[] = []
++      const look: [string, string][] = []
++      for (const v of adj(u)) {
++        look.push([u, v])
++        if (!seen.includes(v)) {
++          seen.push(v)
++          queue.push(v)
++          info[v] = String(Number(info[u]) + 1)
++          tree.push([u, v])
++          found.push(v)
++        }
++      }
++      out.push({
++        note: found.length
++          ? `Pop ${u} from the front. Newly discovered: ${found.join(', ')} at distance ${Number(info[u]) + 1}. They go to the back of the queue.`
++          : `Pop ${u} from the front. Every neighbour is already discovered, so nothing is added.`,
++        current: u,
++        frontier: [...queue],
++        visited: [...visited],
++        seen: [...seen],
++        tree: [...tree],
++        info: { ...info },
++        look,
++      })
++    }
++    out.push({
++      note: `The queue is empty. Visit order: ${visited.join(', ')}. Each node's distance is its hop count from ${root}.`,
++      current: null,
++      frontier: [],
++      visited: [...visited],
++      seen: [...seen],
++      tree: [...tree],
++      info: { ...info },
++    })
++  } else {
++    const stack = [root]
++    const seen = [root]
++    out.push({
++      note: `Push ${root} onto the stack.`,
++      current: null,
++      frontier: [...stack].reverse(),
++      visited: [],
++      seen: [...seen],
++      tree: [],
++      info: {},
++    })
++    while (stack.length) {
++      const u = stack.pop()!
++      if (visited.includes(u)) {
++        out.push({
++          note: `Pop ${u}: already visited, skip it.`,
++          current: u,
++          frontier: [...stack].reverse(),
++          visited: [...visited],
++          seen: [...seen],
++          tree: [...tree],
++          info: { ...info },
++        })
++        continue
++      }
++      visited.push(u)
++      const pushed: string[] = []
++      const look: [string, string][] = []
++      for (const v of [...adj(u)].reverse()) {
++        look.push([u, v])
++        if (!visited.includes(v)) {
++          stack.push(v)
++          if (!(v in info)) {
++            info[v] = u
++            tree.push([u, v])
++          }
++          if (!seen.includes(v)) seen.push(v)
++          pushed.push(v)
++        }
++      }
++      out.push({
++        note: pushed.length
++          ? `Pop ${u} from the top and visit it. Push ${pushed.join(', ')} in reverse adjacency order, so ${pushed[pushed.length - 1]} will pop first.`
++          : `Pop ${u} from the top and visit it. It has no unvisited neighbours, so we backtrack.`,
++        current: u,
++        frontier: [...stack].reverse(),
++        visited: [...visited],
++        seen: [...seen],
++        tree: [...tree],
++        info: { ...info },
++        look,
++      })
++    }
++    out.push({
++      note: `The stack is empty. Visit order: ${visited.join(', ')}.`,
++      current: null,
++      frontier: [],
++      visited: [...visited],
++      seen: [...seen],
++      tree: [...tree],
++      info: { ...info },
++    })
++  }
++  return out
++}
++
++const steps = build()
++const i = ref(0)
++const playing = ref(false)
++let timer: ReturnType<typeof setInterval> | undefined
++
++const s = computed(() => steps[i.value])
++const last = steps.length - 1
++
++function stop() {
++  playing.value = false
++  clearInterval(timer)
++}
++function go(n: number) {
++  i.value = Math.min(last, Math.max(0, n))
++  if (i.value === last) stop()
++}
++function toggle() {
++  if (playing.value) return stop()
++  if (i.value === last) i.value = 0
++  playing.value = true
++  timer = setInterval(() => go(i.value + 1), 1300)
++}
++function reset() {
++  stop()
++  i.value = 0
++}
++onBeforeUnmount(stop)
++
++// Undirected edges match in either orientation; directed edges only as written.
++const same = (p: string, c: string, a: string, b: string) => (p === a && c === b) || (!directed && p === b && c === a)
++const isTree = (a: string, b: string) => s.value.tree.some(([p, c]) => same(p, c, a, b))
++const isLook = (a: string, b: string) => !!s.value.look?.some(([p, c]) => same(p, c, a, b))
++
++function nodeState(v: string) {
++  if (s.value.current === v) return 'current'
++  if (s.value.visited.includes(v)) return 'visited'
++  if (s.value.frontier.includes(v) || (isBfs && s.value.seen.includes(v))) return 'queued'
++  return 'idle'
++}
++
++// Edge geometry, shortened so lines stop at the node rim (and arrowheads stay visible).
++function edgePath([a, b]: [string, string]) {
++  const [x1, y1] = pos[a]
++  const [x2, y2] = pos[b]
++  const dx = x2 - x1
++  const dy = y2 - y1
++  const len = Math.hypot(dx, dy)
++  const r = 19
++  const ex = directed ? 24 : 19
++  return `M${x1 + (dx / len) * r},${y1 + (dy / len) * r} L${x2 - (dx / len) * ex},${y2 - (dy / len) * ex}`
++}
++
++const frontierLabel = isBfs ? 'Queue' : 'Stack'
++const frontierHint = isBfs ? 'front is on the left' : 'top is on the left'
++const infoLabel = isBfs ? 'Distance from ' + root : 'Parent'
++const infoRows = computed(() => nodes.filter((n) => n in s.value.info))
++const uid = `kgp-${props.algorithm}`
++</script>
++
++<template>
++  <section class="kg-player" :aria-label="`${isBfs ? 'Breadth-first' : 'Depth-first'} search, step by step`">
++    <header class="kg-player-head">
++      <span class="kg-player-title">{{ isBfs ? 'Breadth-first search' : 'Depth-first search' }}, one step at a time</span>
++      <span class="kg-player-count">Step {{ i + 1 }} of {{ steps.length }}</span>
++    </header>
++
++    <div class="kg-player-body">
++      <svg class="kg-player-graph" viewBox="0 0 360 208" role="img" :aria-label="`Example graph with ${nodes.length} nodes`">
++        <defs>
++          <marker :id="`${uid}-arr`" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
++            <path d="M0 1 L8 5 L0 9z" fill="currentColor" />
++          </marker>
++        </defs>
++        <path
++          v-for="e in edges"
++          :key="e.join('-')"
++          :d="edgePath(e)"
++          class="kg-p-edge"
++          :class="{ 'is-tree': isTree(e[0], e[1]), 'is-look': isLook(e[0], e[1]) }"
++          :marker-end="directed ? `url(#${uid}-arr)` : undefined"
++        />
++        <g v-for="v in nodes" :key="v" class="kg-p-node" :class="`is-${nodeState(v)}`" :transform="`translate(${pos[v][0]},${pos[v][1]})`">
++          <circle r="17" />
++          <text y="5" text-anchor="middle">{{ v }}</text>
++        </g>
++      </svg>
++
++      <div class="kg-player-state">
++        <div class="kg-p-row">
++          <span class="kg-p-label">{{ frontierLabel }} <em>({{ frontierHint }})</em></span>
++          <div class="kg-p-chips">
++            <span v-for="v in s.frontier" :key="v" class="kg-chip">{{ v }}</span>
++            <span v-if="!s.frontier.length" class="kg-p-empty">empty</span>
++          </div>
++        </div>
++        <div class="kg-p-row">
++          <span class="kg-p-label">Visit order</span>
++          <div class="kg-p-chips">
++            <span v-for="v in s.visited" :key="v" class="kg-chip is-done">{{ v }}</span>
++            <span v-if="!s.visited.length" class="kg-p-empty">none yet</span>
++          </div>
++        </div>
++        <div class="kg-p-row">
++          <span class="kg-p-label">{{ infoLabel }}</span>
++          <div class="kg-p-chips">
++            <span v-for="v in infoRows" :key="v" class="kg-kv"><b>{{ v }}</b>{{ s.info[v] }}</span>
++            <span v-if="!infoRows.length" class="kg-p-empty">none yet</span>
++          </div>
++        </div>
++      </div>
++    </div>
++
++    <p class="kg-player-note" role="status" aria-live="polite">{{ s.note }}</p>
++
++    <div class="kg-player-controls">
++      <button type="button" :disabled="i === 0" @click="stop(); go(i - 1)">Back</button>
++      <button type="button" class="is-primary" @click="toggle">{{ playing ? 'Pause' : i === last ? 'Replay' : 'Play' }}</button>
++      <button type="button" :disabled="i === last" @click="stop(); go(i + 1)">Next</button>
++      <button type="button" :disabled="i === 0" @click="reset">Reset</button>
++    </div>
++  </section>
++</template>
+diff --git a/docs/.vitepress/theme/composables/useReadingProgress.ts b/docs/.vitepress/theme/composables/useReadingProgress.ts
+new file mode 100644
+index 0000000..dda0795
+--- /dev/null
++++ b/docs/.vitepress/theme/composables/useReadingProgress.ts
+@@ -0,0 +1,11 @@
++import { ref } from 'vue'
++
++/**
++ * Shared reading-progress state (0-100, whole numbers).
++ * Written by <ReadingProgress /> (the only scroll listener) and read by
++ * <AsideProgress /> so the page never has two scroll handlers.
++ */
++export const readingPercent = ref(0)
++
++/** True when the document is taller than the viewport and progress is meaningful. */
++export const readingScrollable = ref(false)
+diff --git a/docs/.vitepress/theme/composables/useReveal.ts b/docs/.vitepress/theme/composables/useReveal.ts
+new file mode 100644
+index 0000000..b4a31af
+--- /dev/null
++++ b/docs/.vitepress/theme/composables/useReveal.ts
+@@ -0,0 +1,66 @@
++import { onBeforeUnmount } from 'vue'
++
++/**
++ * Elements that fade/rise in once as they enter the viewport.
++ * Deliberately limited to blocks that mark structure (section heads, callouts,
++ * figures, code, interactive components); body prose is never animated.
++ */
++const SELECTOR = [
++  '.vp-doc h2',
++  '.vp-doc .custom-block',
++  '.vp-doc > div > div[class*="language-"]',
++  '.vp-doc .vp-code-group',
++  '.kg-diagram-box',
++  '.kg-complexity-bar',
++  '.kg-tabs',
++  '.kg-player',
++  '.kg-csr',
++].join(',')
++
++/**
++ * Progressive reveal. Safe by construction:
++ *  - nothing is hidden until JS runs, and only elements that are *below* the
++ *    fold at that moment are prepared, so there is no flash of hidden content;
++ *  - anything already above the viewport (hash jumps, find-in-page, scroll
++ *    restoration) is revealed immediately, so content can never get stuck hidden;
++ *  - disabled entirely under prefers-reduced-motion.
++ */
++export function useReveal() {
++  let io: IntersectionObserver | undefined
++
++  function teardown() {
++    io?.disconnect()
++    io = undefined
++  }
++
++  function setup() {
++    teardown()
++    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return
++    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
++
++    const vh = window.innerHeight
++    const targets = Array.from(document.querySelectorAll<HTMLElement>(SELECTOR)).filter(
++      (el) => !el.classList.contains('kg-in') && el.getBoundingClientRect().top > vh * 0.92,
++    )
++    if (!targets.length) return
++
++    io = new IntersectionObserver(
++      (entries) => {
++        for (const entry of entries) {
++          if (entry.isIntersecting || entry.boundingClientRect.top < 0) {
++            ;(entry.target as HTMLElement).classList.add('kg-in')
++            io?.unobserve(entry.target)
++          }
++        }
++      },
++      { rootMargin: '0px 0px -6% 0px', threshold: 0.01 },
++    )
++    for (const el of targets) {
++      el.classList.add('kg-reveal')
++      io.observe(el)
++    }
++  }
++
++  onBeforeUnmount(teardown)
++  return { setup, teardown }
++}
+diff --git a/docs/.vitepress/theme/custom.css b/docs/.vitepress/theme/custom.css
+index 8dbd317..5c70e73 100644
+--- a/docs/.vitepress/theme/custom.css
++++ b/docs/.vitepress/theme/custom.css
+@@ -1,6 +1,10 @@
+ /* ==========================================================================
+    KernGraph documentation theme
+-   Direction: classical editorial type, cool paper, ink text, one copper accent.
++   Direction: classical editorial type on cool graph paper.
++   Two colours carry meaning:
++     blue   (--vp-c-brand-*)  structure: links, nodes, edges, rules. Taken from the logo.
++     copper (--kg-signal)     "you are here": the active TOC node, the current page in
++                              the sidebar, the reading-progress head, the BFS wavefront.
+    Glass is reserved for surfaces that float above content: navigation,
+    menus, search, the install command, and the figure/metadata panels.
+    ========================================================================== */
+@@ -26,14 +30,23 @@
+   --vp-c-divider: #d9dce2;
+   --vp-c-gutter: #d9dce2;
+ 
+-  /* Copper accent: kept from the original brand, deepened for text contrast */
+-  --vp-c-brand-1: #b04a12;
+-  --vp-c-brand-2: #8f3a0c;
+-  --vp-c-brand-3: #c85a1c;
+-  --vp-c-brand-soft: rgba(176, 74, 18, 0.09);
++  /* Structure: logo blue, contrast-checked against the paper (5.6:1 for text) */
++  --vp-c-brand-1: #2b57cf;
++  --vp-c-brand-2: #1f43a8;
++  --vp-c-brand-3: #3b78f5;
++  --vp-c-brand-soft: rgba(43, 87, 207, 0.09);
++
++  /* Position: copper. Used for graphics and markers, never for running text. */
++  --kg-signal: #c2511a;
++  --kg-signal-rgb: 194 81 26;
++  --kg-graph-rgb: 43 87 207;
++  --kg-signal-soft: rgba(194, 81, 26, 0.12);
+ 
+   --vp-code-block-bg: #eaecf0;
+-  --vp-code-line-highlight-color: rgba(176, 74, 18, 0.08);
++  --vp-code-line-highlight-color: rgba(43, 87, 207, 0.08);
++
++  /* Graph paper */
++  --kg-grid: rgba(27, 34, 51, 0.045);
+ 
+   /* Glass */
+   --kg-glass-bg: rgba(249, 250, 251, 0.6);
+@@ -44,8 +57,8 @@
+   --kg-blur: blur(16px) saturate(150%);
+ 
+   /* Background lighting seen through the glass */
+-  --kg-light-a: rgba(86, 112, 170, 0.14);
+-  --kg-light-b: rgba(176, 74, 18, 0.07);
++  --kg-light-a: rgba(59, 120, 245, 0.12);
++  --kg-light-b: rgba(194, 81, 26, 0.06);
+ 
+   --kg-radius: 3px;
+   --kg-radius-float: 6px;
+@@ -72,12 +85,20 @@
+   --vp-c-divider: #232a3a;
+   --vp-c-gutter: #232a3a;
+ 
+-  --vp-c-brand-1: #e08a4f;
+-  --vp-c-brand-2: #eaa06f;
+-  --vp-c-brand-3: #c96f35;
+-  --vp-c-brand-soft: rgba(224, 138, 79, 0.14);
++  --vp-c-brand-1: #7fa6ff;
++  --vp-c-brand-2: #a6c0ff;
++  --vp-c-brand-3: #4d7df0;
++  --vp-c-brand-soft: rgba(127, 166, 255, 0.14);
++
++  --kg-signal: #f0a066;
++  --kg-signal-rgb: 240 160 102;
++  --kg-graph-rgb: 127 166 255;
++  --kg-signal-soft: rgba(240, 160, 102, 0.16);
+ 
+   --vp-code-block-bg: #121722;
++  --vp-code-line-highlight-color: rgba(127, 166, 255, 0.11);
++
++  --kg-grid: rgba(255, 255, 255, 0.035);
+ 
+   --kg-glass-bg: rgba(22, 27, 39, 0.58);
+   --kg-glass-bg-strong: rgba(18, 22, 33, 0.82);
+@@ -85,8 +106,8 @@
+   --kg-glass-shine: rgba(255, 255, 255, 0.07);
+   --kg-glass-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.7);
+ 
+-  --kg-light-a: rgba(80, 110, 190, 0.16);
+-  --kg-light-b: rgba(224, 138, 79, 0.07);
++  --kg-light-a: rgba(77, 125, 240, 0.16);
++  --kg-light-b: rgba(240, 160, 102, 0.06);
+ 
+   --vp-backdrop-bg-color: rgba(0, 0, 0, 0.6);
+ }
+@@ -98,7 +119,9 @@
+ }
+ 
+ /* ---------- 2. Base ------------------------------------------------------ */
+-/* The only decorative layer: soft light behind the glass, fixed to the viewport */
++/* The only decorative layer: soft light and graph-paper gridlines behind the glass.
++   Fixed to the viewport (painted once, never repainted on scroll) and faded out
++   toward the bottom so long reading never sits on a busy field. */
+ body::before {
+   content: "";
+   position: fixed;
+@@ -107,7 +130,11 @@ body::before {
+   pointer-events: none;
+   background:
+     radial-gradient(60rem 34rem at 8% -10%, var(--kg-light-a), transparent 70%),
+-    radial-gradient(46rem 28rem at 100% 0%, var(--kg-light-b), transparent 70%);
++    radial-gradient(46rem 28rem at 100% 0%, var(--kg-light-b), transparent 70%),
++    linear-gradient(var(--kg-grid) 1px, transparent 1px) 0 0 / 56px 56px,
++    linear-gradient(90deg, var(--kg-grid) 1px, transparent 1px) 0 0 / 56px 56px;
++  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 30%, transparent 82%);
++  mask-image: linear-gradient(180deg, #000 0%, #000 30%, transparent 82%);
+ }
+ 
+ body {
+@@ -306,12 +333,48 @@ body {
+ }
+ 
+ .vp-doc h2 {
++  position: relative;
+   font-size: 1.7rem;
+   line-height: 1.25;
+   letter-spacing: -0.012em;
+   margin: 52px 0 18px;
+-  padding-top: 26px;
+-  border-top: 1px solid var(--vp-c-divider);
++  padding-top: 28px;
++  border-top: none;
++}
++
++/* Section divider: a hairline that begins at a node, like the root of a tree */
++.vp-doc h2::before {
++  content: "";
++  position: absolute;
++  top: 0;
++  left: 0;
++  right: 0;
++  height: 1px;
++  background: linear-gradient(90deg, var(--vp-c-border) 0%, var(--vp-c-divider) 55%, transparent 100%);
++}
++
++.vp-doc h2::after {
++  content: "";
++  position: absolute;
++  top: -3.5px;
++  left: 0;
++  width: 8px;
++  height: 8px;
++  box-sizing: border-box;
++  border-radius: 50%;
++  background: var(--vp-c-bg);
++  border: 1.5px solid var(--vp-c-brand-1);
++  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
++}
++
++.vp-doc h2:hover::after {
++  background: var(--kg-signal);
++  border-color: var(--kg-signal);
++  transform: scale(1.25);
++}
++
++.vp-doc h2 .header-anchor {
++  top: 28px;
+ }
+ 
+ .vp-doc h3 {
+diff --git a/docs/.vitepress/theme/enhance.css b/docs/.vitepress/theme/enhance.css
+new file mode 100644
+index 0000000..6b4e12c
+--- /dev/null
++++ b/docs/.vitepress/theme/enhance.css
+@@ -0,0 +1,871 @@
++/* ==========================================================================
++   Interactive layer: reading choreography, code blocks, doc components.
++   Loaded after custom.css (tokens, base typography) and before home.css.
++
++   Motion rules for this file:
++     - animate only `transform` and `opacity` (GPU-composited)
++     - nothing runs on scroll except the progress bar's transform
++     - every transition is switched off under prefers-reduced-motion
++   ========================================================================== */
++
++/* ---------- 1. Reading progress ----------------------------------------- */
++.kg-progress {
++  position: fixed;
++  top: 0;
++  left: 0;
++  right: 0;
++  height: 2px;
++  z-index: 60; /* above the VitePress nav (z-index 30) */
++  pointer-events: none;
++  opacity: 0;
++  transition: opacity 0.2s ease;
++}
++
++.kg-progress.is-on {
++  opacity: 1;
++}
++
++.kg-progress-fill {
++  position: absolute;
++  inset: 0;
++  transform-origin: 0 50%;
++  transform: scaleX(0);
++  background: linear-gradient(90deg, var(--vp-c-brand-3), var(--vp-c-brand-1));
++  will-change: transform;
++}
++
++/* The head is a copper node riding the leading edge: "you are here" */
++.kg-progress-head {
++  position: absolute;
++  top: -2px;
++  left: -3px;
++  width: 6px;
++  height: 6px;
++  border-radius: 50%;
++  background: var(--kg-signal);
++  box-shadow: 0 0 0 3px var(--kg-signal-soft), 0 0 10px var(--kg-signal);
++  will-change: transform;
++}
++
++/* ---------- 2. Outline (right rail) as a graph path --------------------- */
++/* .aside-container clips overflow; leave room for the node to sit on the line */
++.VPDocAsideOutline {
++  padding-left: 6px;
++}
++
++.VPDocAsideOutline .content {
++  border-left: 1px solid var(--vp-c-divider);
++}
++
++/* The default marker is a 2px bar whose `top` VitePress animates; keep its box
++   and layer a node on it so the position maths is untouched. */
++.VPDocAsideOutline .outline-marker {
++  width: 2px;
++  background-color: var(--kg-signal);
++  box-shadow: 0 0 12px var(--kg-signal-soft);
++}
++
++.VPDocAsideOutline .outline-marker::after {
++  content: "";
++  position: absolute;
++  top: 50%;
++  left: 50%;
++  width: 8px;
++  height: 8px;
++  margin: -4px 0 0 -4px;
++  border-radius: 50%;
++  background: var(--vp-c-bg);
++  border: 2px solid var(--kg-signal);
++  box-shadow: 0 0 0 3px var(--kg-signal-soft);
++}
++
++.VPDocAsideOutline .outline-link {
++  transition: color 0.15s ease, transform 0.2s ease;
++}
++
++.VPDocAsideOutline .outline-link:hover {
++  transform: translateX(2px);
++}
++
++.VPDocAsideOutline .outline-link.active {
++  color: var(--vp-c-text-1);
++}
++
++.kg-aside-progress {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  margin-top: 18px;
++  padding-top: 14px;
++  border-top: 1px solid var(--vp-c-divider);
++  font-size: 12.5px;
++  color: var(--vp-c-text-3);
++}
++
++.kg-aside-num {
++  display: inline-block;
++  min-width: 2ch;
++  text-align: right;
++  font-family: var(--vp-font-family-mono);
++  font-variant-numeric: tabular-nums;
++  color: var(--vp-c-text-2);
++}
++
++.kg-aside-top {
++  padding: 3px 0;
++  font: inherit;
++  color: var(--vp-c-text-2);
++  background: none;
++  border: none;
++  border-bottom: 1px solid var(--vp-c-border);
++  cursor: pointer;
++  transition: color 0.15s ease, border-color 0.15s ease, opacity 0.2s ease;
++}
++
++.kg-aside-top:hover:not(:disabled) {
++  color: var(--vp-c-brand-1);
++  border-color: var(--vp-c-brand-1);
++}
++
++.kg-aside-top:disabled {
++  opacity: 0.35;
++  cursor: default;
++}
++
++/* ---------- 3. Sidebar: the current page is the "you are here" node ----- */
++.VPSidebarItem.is-active > .item > .link > .text,
++.VPSidebarItem.is-active > .item > .text {
++  color: var(--vp-c-brand-1);
++}
++
++.VPSidebarItem .indicator {
++  transition: background-color 0.2s ease;
++}
++
++.VPSidebarItem.is-active > .item > .indicator {
++  background-color: var(--kg-signal);
++}
++
++.VPSidebarItem.level-1 > .item > .link > .text,
++.VPSidebarItem.level-2 > .item > .link > .text {
++  transition: color 0.15s ease, transform 0.2s ease;
++}
++
++.VPSidebarItem.level-1 > .item > .link:hover > .text,
++.VPSidebarItem.level-2 > .item > .link:hover > .text {
++  transform: translateX(2px);
++}
++
++/* ---------- 4. Links, signatures and cross-references ------------------- */
++.vp-doc a:not(.header-anchor):hover {
++  color: var(--vp-c-brand-2);
++  text-decoration-thickness: 2px;
++}
++
++/* Inline code that links is a cross-reference: give it a visible response */
++.vp-doc a > code {
++  transition: border-color 0.15s ease, background-color 0.15s ease;
++}
++
++.vp-doc a:hover > code {
++  background-color: var(--vp-c-brand-soft);
++  border-color: var(--vp-c-brand-1);
++}
++
++/* API reference: method and type names inside lists respond to the pointer, and
++   the signature block under each class heading reads as the entry's spine. */
++.vp-doc li > code:first-child,
++.vp-doc li > strong + code {
++  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
++}
++
++.vp-doc li code:hover {
++  background-color: var(--vp-c-brand-soft);
++  border-color: var(--vp-c-brand-1);
++}
++
++.vp-doc h3 + div[class*="language-"] {
++  border-left: 2px solid var(--vp-c-brand-1);
++  transition: box-shadow 0.2s ease;
++}
++
++.vp-doc h3 + div[class*="language-"]:hover {
++  box-shadow: 0 0 0 3px var(--vp-c-brand-soft);
++}
++
++/* ---------- 5. Code blocks ---------------------------------------------- */
++/* Language badge: always visible, so you can see what you are copying */
++.vp-doc [class*="language-"] > span.lang {
++  top: 7px;
++  right: 44px;
++  padding: 1px 7px;
++  font-family: var(--vp-font-family-mono);
++  font-size: 11px;
++  font-weight: 500;
++  line-height: 1.5;
++  color: var(--vp-c-text-3);
++  background: var(--vp-c-bg-elv);
++  border: 1px solid var(--vp-c-divider);
++  border-radius: var(--kg-radius);
++  opacity: 1;
++}
++
++.vp-doc [class*="language-"]:hover > button.copy + span.lang,
++.vp-doc [class*="language-"] > button.copy:focus + span.lang {
++  opacity: 1;
++  color: var(--vp-c-text-2);
++}
++
++/* Copy button: compact, and always present on touch screens (no hover there) */
++.vp-doc [class*="language-"] > button.copy {
++  top: 6px;
++  right: 8px;
++  width: 30px;
++  height: 30px;
++  background-size: 16px;
++  border-radius: var(--kg-radius);
++}
++
++.vp-doc [class*="language-"] > button.copy.copied,
++.vp-doc [class*="language-"] > button.copy:hover.copied {
++  height: 30px;
++  border-radius: 0 var(--kg-radius) var(--kg-radius) 0;
++  border-color: var(--vp-c-brand-1);
++}
++
++.vp-doc [class*="language-"] > button.copy.copied::before,
++.vp-doc [class*="language-"] > button.copy:hover.copied::before {
++  height: 30px;
++  border-color: var(--vp-c-brand-1);
++  border-radius: var(--kg-radius) 0 0 var(--kg-radius);
++}
++
++@media (hover: none) {
++  .vp-doc [class*="language-"] > button.copy {
++    opacity: 1;
++  }
++}
++
++/* Keep the first line clear of the badge and button */
++.vp-doc [class*="language-"] pre code .line:first-child {
++  padding-right: 100px;
++}
++
++/* Highlighted lines (``` python {2,4-6} or // [!code highlight]) */
++.vp-doc [class*="language-"] .highlighted {
++  box-shadow: inset 2px 0 0 var(--vp-c-brand-1);
++}
++
++/* Code groups (::: code-group): quieter tab strip that matches the badge */
++.vp-code-group .tabs {
++  background: var(--vp-c-bg-soft);
++}
++
++.vp-code-group .tabs label {
++  font-size: 13px;
++  transition: color 0.15s ease;
++}
++
++.vp-code-group .tabs label:hover {
++  color: var(--vp-c-text-1);
++}
++
++.vp-code-group div[class*="language-"] {
++  border: none;
++  margin: 0;
++}
++
++/* ---------- 6. Expandable deep-dives (::: details) ---------------------- */
++.vp-doc details.custom-block {
++  border-left-color: var(--vp-c-border);
++}
++
++.vp-doc details.custom-block > summary {
++  position: relative;
++  padding-left: 22px;
++  cursor: pointer;
++  list-style: none;
++  font-family: var(--kg-serif);
++  font-weight: 600;
++}
++
++.vp-doc details.custom-block > summary::-webkit-details-marker {
++  display: none;
++}
++
++.vp-doc details.custom-block > summary::before {
++  content: "";
++  position: absolute;
++  top: 0.55em;
++  left: 4px;
++  width: 7px;
++  height: 7px;
++  border-right: 1.5px solid var(--vp-c-brand-1);
++  border-bottom: 1.5px solid var(--vp-c-brand-1);
++  transform: translateY(-50%) rotate(-45deg);
++  transition: transform 0.2s ease;
++}
++
++.vp-doc details.custom-block[open] > summary::before {
++  transform: translateY(-65%) rotate(45deg);
++}
++
++/* ---------- 7. Scroll reveal (armed by useReveal.ts) --------------------- */
++.kg-reveal {
++  opacity: 0;
++  transform: translate3d(0, 10px, 0);
++  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
++}
++
++.kg-reveal.kg-in {
++  opacity: 1;
++  transform: none;
++}
++
++/* ---------- 8. <KgTabs> --------------------------------------------------- */
++.kg-tabs {
++  margin: 22px 0;
++  border: 1px solid var(--vp-c-divider);
++  border-radius: var(--kg-radius);
++  background: var(--kg-glass-bg);
++  -webkit-backdrop-filter: var(--kg-blur);
++  backdrop-filter: var(--kg-blur);
++  box-shadow: inset 0 1px 0 var(--kg-glass-shine);
++}
++
++.kg-tabs-list {
++  position: relative;
++  display: flex;
++  gap: 2px;
++  padding: 0 10px;
++  overflow-x: auto;
++  border-bottom: 1px solid var(--vp-c-divider);
++  scrollbar-width: none;
++}
++
++.kg-tabs-list::-webkit-scrollbar {
++  display: none;
++}
++
++.kg-tab {
++  flex: none;
++  padding: 11px 12px 10px;
++  font: inherit;
++  font-size: 13.5px;
++  font-weight: 500;
++  color: var(--vp-c-text-3);
++  background: none;
++  border: none;
++  cursor: pointer;
++  transition: color 0.15s ease;
++}
++
++.kg-tab:hover {
++  color: var(--vp-c-text-1);
++}
++
++/* The list scrolls horizontally, which clips an outset ring: draw it inside the tab */
++.kg-tab:focus-visible {
++  outline-offset: -3px;
++  border-radius: var(--kg-radius);
++}
++
++.kg-tab.is-active {
++  color: var(--vp-c-brand-1);
++}
++
++/* Before the sliding bar is measured (SSR / first paint) the active tab underlines itself */
++.kg-tab.is-active.no-bar {
++  box-shadow: inset 0 -2px 0 var(--vp-c-brand-1);
++}
++
++.kg-tabs-bar {
++  position: absolute;
++  left: 0;
++  bottom: -1px;
++  width: 100px;
++  height: 2px;
++  background: var(--vp-c-brand-1);
++  transform-origin: 0 50%;
++  opacity: 0;
++  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease;
++}
++
++.kg-tabs-bar.is-ready {
++  opacity: 1;
++}
++
++.kg-tabpanel {
++  padding: 4px 18px 6px;
++}
++
++.kg-tabpanel:focus-visible {
++  outline-offset: -2px;
++}
++
++.kg-tabpanel > :first-child {
++  margin-top: 14px;
++}
++
++.kg-tabpanel > :last-child {
++  margin-bottom: 12px;
++}
++
++.kg-tabpanel div[class*="language-"] {
++  margin: 14px 0;
++}
++
++/* ---------- 9. <TraversalPlayer> ---------------------------------------- */
++.kg-player {
++  margin: 26px 0;
++  padding: 0;
++  background: var(--kg-glass-bg);
++  -webkit-backdrop-filter: var(--kg-blur);
++  backdrop-filter: var(--kg-blur);
++  border: 1px solid var(--kg-glass-edge);
++  border-radius: var(--kg-radius);
++  box-shadow: inset 0 1px 0 var(--kg-glass-shine), var(--kg-glass-shadow);
++}
++
++.kg-player-head {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: baseline;
++  justify-content: space-between;
++  gap: 4px 16px;
++  padding: 12px 18px;
++  border-bottom: 1px solid var(--vp-c-divider);
++}
++
++.kg-player-title {
++  font-family: var(--kg-serif);
++  font-size: 1.02rem;
++  font-weight: 600;
++  color: var(--vp-c-text-1);
++}
++
++.kg-player-count {
++  font-family: var(--vp-font-family-mono);
++  font-size: 12px;
++  color: var(--vp-c-text-3);
++  font-variant-numeric: tabular-nums;
++}
++
++.kg-player-body {
++  display: grid;
++  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
++  gap: 8px 26px;
++  align-items: center;
++  padding: 16px 18px 6px;
++}
++
++.kg-player-graph {
++  width: 100%;
++  height: auto;
++  color: var(--vp-c-text-3);
++  overflow: visible;
++}
++
++.kg-p-edge {
++  fill: none;
++  stroke: var(--vp-c-border);
++  stroke-width: 1.6;
++  color: var(--vp-c-border);
++  transition: stroke 0.25s ease, color 0.25s ease;
++}
++
++.kg-p-edge.is-tree {
++  stroke: var(--vp-c-brand-1);
++  color: var(--vp-c-brand-1);
++  stroke-width: 2;
++}
++
++.kg-p-edge.is-look {
++  stroke: var(--kg-signal);
++  color: var(--kg-signal);
++  stroke-width: 2.2;
++}
++
++.kg-p-node circle {
++  fill: var(--vp-c-bg-elv);
++  stroke: var(--vp-c-border);
++  stroke-width: 1.6;
++  transition: fill 0.25s ease, stroke 0.25s ease;
++}
++
++.kg-p-node text {
++  font-family: var(--vp-font-family-mono);
++  font-size: 13px;
++  font-weight: 600;
++  fill: var(--vp-c-text-1);
++  transition: fill 0.25s ease;
++}
++
++.kg-p-node.is-queued circle {
++  fill: var(--vp-c-brand-soft);
++  stroke: var(--vp-c-brand-1);
++}
++
++.kg-p-node.is-visited circle {
++  fill: var(--vp-c-brand-1);
++  stroke: var(--vp-c-brand-1);
++}
++
++.kg-p-node.is-visited text {
++  fill: var(--vp-c-bg);
++}
++
++.kg-p-node.is-current circle {
++  fill: var(--kg-signal);
++  stroke: var(--kg-signal);
++  filter: drop-shadow(0 0 6px var(--kg-signal-soft));
++}
++
++.kg-p-node.is-current text {
++  fill: #fff;
++}
++
++.dark .kg-p-node.is-current text {
++  fill: #1a1209;
++}
++
++.kg-player-state {
++  display: flex;
++  flex-direction: column;
++  gap: 14px;
++  min-width: 0;
++}
++
++.kg-p-row {
++  display: flex;
++  flex-direction: column;
++  gap: 5px;
++}
++
++.kg-p-label {
++  font-size: 12.5px;
++  font-weight: 600;
++  color: var(--vp-c-text-2);
++}
++
++.kg-p-label em {
++  font-style: normal;
++  font-weight: 400;
++  color: var(--vp-c-text-3);
++}
++
++.kg-p-chips {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 5px;
++  min-height: 28px;
++  align-items: center;
++}
++
++.kg-chip,
++.kg-kv {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  min-width: 28px;
++  height: 26px;
++  padding: 0 8px;
++  justify-content: center;
++  font-family: var(--vp-font-family-mono);
++  font-size: 12.5px;
++  color: var(--vp-c-text-1);
++  background: var(--vp-c-bg-soft);
++  border: 1px solid var(--vp-c-divider);
++  border-radius: var(--kg-radius);
++}
++
++.kg-chip.is-done {
++  color: var(--vp-c-brand-1);
++  background: var(--vp-c-brand-soft);
++  border-color: transparent;
++}
++
++.kg-kv b {
++  font-weight: 600;
++  color: var(--vp-c-text-3);
++}
++
++.kg-p-empty {
++  font-size: 12.5px;
++  font-style: italic;
++  color: var(--vp-c-text-3);
++}
++
++.kg-player .kg-player-note {
++  margin: 8px 18px 0;
++  padding: 10px 0 0;
++  min-height: 3.4em;
++  border-top: 1px solid var(--vp-c-divider);
++  font-size: 14.5px;
++  line-height: 1.6;
++  color: var(--vp-c-text-1);
++}
++
++.kg-player-controls {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++  padding: 4px 18px 16px;
++}
++
++.kg-player-controls button {
++  min-width: 4.5rem;
++  padding: 6px 14px;
++  font: inherit;
++  font-size: 13.5px;
++  font-weight: 500;
++  color: var(--vp-c-text-1);
++  background: transparent;
++  border: 1px solid var(--vp-c-border);
++  border-radius: var(--kg-radius);
++  cursor: pointer;
++  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
++}
++
++.kg-player-controls button:hover:not(:disabled) {
++  border-color: var(--vp-c-brand-1);
++  color: var(--vp-c-brand-1);
++}
++
++.kg-player-controls button.is-primary {
++  color: #fff;
++  background: var(--vp-c-brand-1);
++  border-color: var(--vp-c-brand-1);
++}
++
++.dark .kg-player-controls button.is-primary {
++  color: #0b1020;
++}
++
++.kg-player-controls button.is-primary:hover:not(:disabled) {
++  color: #fff;
++  background: var(--vp-c-brand-2);
++  border-color: var(--vp-c-brand-2);
++}
++
++.dark .kg-player-controls button.is-primary:hover:not(:disabled) {
++  color: #0b1020;
++}
++
++.kg-player-controls button:disabled {
++  opacity: 0.4;
++  cursor: default;
++}
++
++@media (max-width: 640px) {
++  .kg-player-body {
++    grid-template-columns: 1fr;
++  }
++
++  .kg-player-graph {
++    max-width: 360px;
++    margin: 0 auto;
++  }
++}
++
++/* ---------- 10. <CsrExplorer> ------------------------------------------- */
++.kg-csr {
++  margin: 26px 0;
++  padding: 18px;
++  background: var(--kg-glass-bg);
++  border: 1px solid var(--kg-glass-edge);
++  border-radius: var(--kg-radius);
++  box-shadow: inset 0 1px 0 var(--kg-glass-shine), var(--kg-glass-shadow);
++}
++
++.kg-csr-grid {
++  display: grid;
++  grid-template-columns: minmax(0, 270px) minmax(0, 1fr);
++  gap: 14px 26px;
++  align-items: center;
++}
++
++.kg-csr-graph {
++  width: 100%;
++  height: auto;
++  color: var(--vp-c-border);
++  overflow: visible;
++}
++
++.kg-csr-edge {
++  fill: none;
++  stroke: var(--vp-c-border);
++  stroke-width: 1.6;
++  color: var(--vp-c-border);
++  transition: stroke 0.2s ease, color 0.2s ease;
++}
++
++.kg-csr-edge.is-on {
++  stroke: var(--vp-c-brand-1);
++  color: var(--vp-c-brand-1);
++  stroke-width: 2.2;
++}
++
++.kg-csr-node {
++  cursor: pointer;
++}
++
++.kg-csr-node circle {
++  fill: var(--vp-c-bg-elv);
++  stroke: var(--vp-c-border);
++  stroke-width: 1.6;
++  transition: fill 0.2s ease, stroke 0.2s ease;
++}
++
++.kg-csr-node text {
++  font-family: var(--vp-font-family-mono);
++  font-size: 13px;
++  font-weight: 600;
++  fill: var(--vp-c-text-1);
++  pointer-events: none;
++}
++
++.kg-csr-node:hover circle {
++  stroke: var(--vp-c-brand-1);
++}
++
++.kg-csr-node.is-on circle {
++  fill: var(--kg-signal);
++  stroke: var(--kg-signal);
++}
++
++.kg-csr-node.is-on text {
++  fill: #fff;
++}
++
++.dark .kg-csr-node.is-on text {
++  fill: #1a1209;
++}
++
++.kg-csr-node:focus-visible {
++  outline: none;
++}
++
++.kg-csr-node:focus-visible circle {
++  stroke: var(--vp-c-brand-1);
++  stroke-width: 3;
++}
++
++.kg-csr-arrays {
++  display: flex;
++  flex-direction: column;
++  gap: 14px;
++  min-width: 0;
++}
++
++.kg-csr-name {
++  display: block;
++  margin-bottom: 5px;
++  font-family: var(--vp-font-family-mono);
++  font-size: 12.5px;
++  font-weight: 600;
++  color: var(--vp-c-text-2);
++}
++
++.kg-csr-cells {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 4px;
++}
++
++.kg-cell {
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  min-width: 46px;
++  padding: 4px 6px 5px;
++  font-family: var(--vp-font-family-mono);
++  font-size: 13px;
++  color: var(--vp-c-text-2);
++  background: var(--vp-c-bg);
++  border: 1px solid var(--vp-c-border);
++  border-radius: var(--kg-radius);
++  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
++}
++
++.kg-cell small {
++  font-size: 10px;
++  color: var(--vp-c-text-3);
++}
++
++.kg-cell.is-on {
++  color: var(--vp-c-text-1);
++  background: var(--vp-c-brand-soft);
++  border-color: var(--vp-c-brand-1);
++}
++
++.kg-csr-caption {
++  margin: 16px 0 0;
++  padding-top: 12px;
++  border-top: 1px solid var(--vp-c-divider);
++  font-size: 14.5px;
++  line-height: 1.7;
++  color: var(--vp-c-text-1);
++}
++
++.kg-csr-caption code {
++  font-size: 0.86em;
++  white-space: nowrap;
++}
++
++.kg-csr-hint {
++  display: block;
++  margin-top: 4px;
++  font-family: var(--kg-serif);
++  font-style: italic;
++  font-size: 0.9rem;
++  color: var(--vp-c-text-3);
++}
++
++@media (max-width: 640px) {
++  .kg-csr-grid {
++    grid-template-columns: 1fr;
++  }
++
++  .kg-csr-graph {
++    max-width: 270px;
++    margin: 0 auto;
++  }
++}
++
++/* ---------- 11. Motion preferences and print ---------------------------- */
++@media (prefers-reduced-motion: reduce) {
++  .kg-reveal {
++    opacity: 1;
++    transform: none;
++    transition: none;
++  }
++
++  .kg-progress-fill,
++  .kg-progress-head {
++    will-change: auto;
++  }
++
++  .VPDocAsideOutline .outline-link:hover,
++  .VPSidebarItem.level-1 > .item > .link:hover > .text,
++  .VPSidebarItem.level-2 > .item > .link:hover > .text {
++    transform: none;
++  }
++}
++
++@media print {
++  .kg-reveal {
++    opacity: 1 !important;
++    transform: none !important;
++  }
++
++  .kg-progress,
++  .kg-aside-progress,
++  .kg-graph,
++  .kg-graph-readout,
++  .kg-player-controls {
++    display: none !important;
++  }
++}
+diff --git a/docs/.vitepress/theme/home.css b/docs/.vitepress/theme/home.css
+index e2dfd0d..eab5571 100644
+--- a/docs/.vitepress/theme/home.css
++++ b/docs/.vitepress/theme/home.css
+@@ -1,19 +1,93 @@
+ /* ==========================================================================
+    Home page: set as an editorial front page rather than a grid of cards.
+-   Sections are divided by rules and carried by type; the only glass element
+-   is the install command, which floats on the background light.
++   The masthead is a stage: a live graph runs full-bleed behind the text column.
++   Sections below are divided by rules that start at a node, and carried by type.
+    ========================================================================== */
+ 
+ .kg-home {
++  padding: 0 0 96px;
++}
++
++/* Masthead stage. The canvas bleeds to the viewport edges; text stays in the 960px column. */
++.kg-hero {
++  position: relative;
++  isolation: isolate;
++  overflow: hidden;
++}
++
++.kg-hero-inner {
++  position: relative;
++  z-index: 1;
+   max-width: 960px;
+   margin: 0 auto;
+-  padding: 72px 24px 96px;
++  padding: 72px 24px 76px;
+ }
+ 
+-/* Masthead */
+-.kg-hero {
+-  max-width: 720px;
+-  padding-bottom: 56px;
++.kg-hero-copy {
++  max-width: 640px;
++}
++
++/* Live graph (see HeroGraph.vue). The text column sits in the left ~60% of the stage, so the
++   field is nearly transparent there and reaches full strength only in the free space on the
++   right. A second, vertical mask feathers the top and bottom so the stage has no hard edge. */
++.kg-graph {
++  position: absolute;
++  inset: 0;
++  z-index: 0;
++  pointer-events: none;
++  --kg-mask-x: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.08) 26%, rgba(0, 0, 0, 0.26) 50%, #000 76%);
++  --kg-mask-y: linear-gradient(180deg, transparent 0%, #000 18%, #000 64%, transparent 100%);
++  -webkit-mask-image: var(--kg-mask-x), var(--kg-mask-y);
++  -webkit-mask-composite: source-in;
++  mask-image: var(--kg-mask-x), var(--kg-mask-y);
++  mask-composite: intersect;
++}
++
++.kg-graph canvas {
++  display: block;
++  width: 100%;
++  height: 100%;
++}
++
++.kg-hero.kg-near-node {
++  cursor: pointer;
++}
++
++.kg-graph-readout {
++  position: absolute;
++  z-index: 2;
++  right: max(24px, calc((100% - 960px) / 2 + 24px));
++  bottom: 18px;
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  max-width: calc(100% - 48px);
++  font-family: var(--vp-font-family-mono);
++  font-size: 12px;
++  color: var(--vp-c-text-3);
++}
++
++.kg-graph-status {
++  text-align: right;
++}
++
++.kg-graph-run {
++  flex: none;
++  padding: 4px 10px;
++  font: inherit;
++  color: var(--vp-c-text-2);
++  background: var(--kg-glass-bg);
++  -webkit-backdrop-filter: var(--kg-blur);
++  backdrop-filter: var(--kg-blur);
++  border: 1px solid var(--vp-c-border);
++  border-radius: var(--kg-radius);
++  cursor: pointer;
++  transition: border-color 0.15s ease, color 0.15s ease;
++}
++
++.kg-graph-run:hover {
++  color: var(--vp-c-brand-1);
++  border-color: var(--vp-c-brand-1);
+ }
+ 
+ .kg-hero-mark {
+@@ -83,7 +157,7 @@
+ }
+ 
+ .dark .kg-btn-primary {
+-  color: #1a1209 !important;
++  color: #0b1020 !important;
+ }
+ 
+ .kg-btn-primary:hover {
+@@ -124,11 +198,35 @@
+   border-left: none;
+ }
+ 
+-/* Sections */
++/* Sections: a hairline that begins at a node, the same device as h2 in the docs */
+ .kg-section {
+-  padding-top: 40px;
+-  margin-top: 56px;
+-  border-top: 1px solid var(--vp-c-divider);
++  position: relative;
++  max-width: 960px;
++  margin: 56px auto 0;
++  padding: 40px 24px 0;
++}
++
++.kg-section::before {
++  content: "";
++  position: absolute;
++  top: 0;
++  left: 24px;
++  right: 24px;
++  height: 1px;
++  background: linear-gradient(90deg, var(--vp-c-border) 0%, var(--vp-c-divider) 55%, transparent 100%);
++}
++
++.kg-section::after {
++  content: "";
++  position: absolute;
++  top: -3.5px;
++  left: 24px;
++  width: 8px;
++  height: 8px;
++  box-sizing: border-box;
++  border-radius: 50%;
++  background: var(--vp-c-bg);
++  border: 1.5px solid var(--vp-c-brand-1);
+ }
+ 
+ .kg-section-title {
+@@ -204,7 +302,18 @@
+ }
+ 
+ @media (max-width: 768px) {
+-  .kg-home { padding: 44px 20px 72px; }
++  .kg-home { padding: 0 0 72px; }
++  .kg-hero-inner { padding: 44px 20px 84px; }
++  .kg-section { padding: 36px 20px 0; }
++  .kg-section::before { left: 20px; right: 20px; }
++  .kg-section::after { left: 20px; }
++  .kg-graph {
++    opacity: 0.7;
++    --kg-mask-x: linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0%, #000 100%);
++    --kg-mask-y: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.5) 30%, #000 70%, transparent 100%);
++  }
++  .kg-graph-readout { left: 20px; right: 20px; bottom: 14px; justify-content: space-between; }
++  .kg-graph-status { text-align: left; }
+   .kg-columns,
+   .kg-index { grid-template-columns: 1fr; gap: 0; }
+   .kg-columns .kg-entry + .kg-entry { margin-top: 26px; }
+@@ -215,3 +324,10 @@
+   .kg-facts { flex-direction: column; gap: 6px; }
+   .kg-facts li { padding: 0; border-left: none; }
+ }
++
++/* Home code is wrapped in .vp-doc for styling; long lines scroll inside the block
++   instead of widening the page. */
++.kg-section .vp-doc div[class*="language-"] {
++  max-width: 100%;
++  overflow-x: auto;
++}
+diff --git a/docs/.vitepress/theme/index.ts b/docs/.vitepress/theme/index.ts
+index 9d9a602..15659a0 100644
+--- a/docs/.vitepress/theme/index.ts
++++ b/docs/.vitepress/theme/index.ts
+@@ -12,12 +12,17 @@ import InstallCommand from './components/InstallCommand.vue'
+ import ReportVisuals from './components/ReportVisuals.vue'
+ import BenchmarkResultsTable from './components/BenchmarkResultsTable.vue'
+ import FfiOverheadTable from './components/FfiOverheadTable.vue'
++import HeroGraph from './components/HeroGraph.vue'
++import KgTabs from './components/KgTabs.vue'
++import TraversalPlayer from './components/TraversalPlayer.vue'
++import CsrExplorer from './components/CsrExplorer.vue'
+ 
+ import '@fontsource-variable/newsreader'
+ import '@fontsource-variable/newsreader/wght-italic.css'
+ import '@fontsource-variable/source-sans-3'
+ import '@fontsource-variable/jetbrains-mono'
+ import './custom.css'
++import './enhance.css'
+ import './home.css'
+ 
+ export default {
+@@ -35,5 +40,9 @@ export default {
+     app.component('ReportVisuals', ReportVisuals)
+     app.component('BenchmarkResultsTable', BenchmarkResultsTable)
+     app.component('FfiOverheadTable', FfiOverheadTable)
++    app.component('HeroGraph', HeroGraph)
++    app.component('KgTabs', KgTabs)
++    app.component('TraversalPlayer', TraversalPlayer)
++    app.component('CsrExplorer', CsrExplorer)
+   },
+ } satisfies Theme
+diff --git a/docs/algorithms/traversal.md b/docs/algorithms/traversal.md
+index 50fb77c..553b150 100644
+--- a/docs/algorithms/traversal.md
++++ b/docs/algorithms/traversal.md
+@@ -14,6 +14,10 @@ Explores a graph level-by-level starting from `source`, discovering all reachabl
+ 
+ BFS maintains a FIFO frontier queue. Starting at hop distance $d = 0$ for `source`, every unvisited neighbor of a node at distance $d$ is discovered at distance $d + 1$ and appended to the back of the queue. Because edges have unit hop cost, the first time a vertex is reached is guaranteed to be a shortest unweighted path from `source`.
+ 
++Step through it on the same graph used in the Python example below:
++
++<TraversalPlayer algorithm="bfs" />
++
+ ### 3. How It Works Internally
+ 
+ 1. Validates `graph.has_node(source)` (raises `KeyError` if missing).
+@@ -79,6 +83,10 @@ Explores as far as possible along each branch from `source` before backtracking,
+ 
+ DFS uses a LIFO stack rather than a FIFO queue, plunging down outgoing edges from the most recently discovered vertex until no unvisited neighbors remain, then backtracking.
+ 
++Here is the directed graph from the Python example below, one pop at a time:
++
++<TraversalPlayer algorithm="dfs" />
++
+ ### 3. How It Works Internally
+ 
+ KernGraph uses an **explicit iterative stack** (`ws.stack: Vec<NodeId>`) rather than Rust call-stack recursion, preventing stack overflows on deep graphs (such as million-node chains):
+diff --git a/docs/concepts/index.md b/docs/concepts/index.md
+index efe83b4..a53fcda 100644
+--- a/docs/concepts/index.md
++++ b/docs/concepts/index.md
+@@ -61,6 +61,10 @@ Internally, KernGraph identifies every node with `NodeId(u32)` and every edge in
+ 
+ <CsrLayoutDiagram />
+ 
++The same example, interactive. Select a node to see which slice of `destinations` holds its neighbours:
++
++<CsrExplorer />
++
+ ### How CSR Works Internally
+ 
+ 1. **`offsets: Vec<usize>`** has length $V + 1$, monotonically non-decreasing, with `offsets[0] == 0` and `offsets[V] == M$ (total directed adjacency entries: $M = E$ for directed graphs, $M = 2E - \text{self\_loops}$ for undirected graphs).
+diff --git a/docs/getting-started/index.md b/docs/getting-started/index.md
+index b5bfb33..ddb5170 100644
+--- a/docs/getting-started/index.md
++++ b/docs/getting-started/index.md
+@@ -84,7 +84,12 @@ From `pyproject.toml`:
+ 
+ Create an undirected labelled graph with `kg.Graph()` or a dense integer graph with `kg.IndexedGraph(...)`:
+ 
+-```python
++<KgTabs :tabs="[{ id: 'labelled', label: 'Labelled graph' }, { id: 'indexed', label: 'Indexed graph' }]">
++<template #labelled>
++
++Use `Graph` when your nodes are names, tuples, or any other hashable Python objects:
++
++```python{4-9}
+ import kerngraph as kg
+ 
+ G = kg.Graph()
+@@ -101,6 +106,9 @@ print("Neighbors of bob:", G.neighbors("bob"))
+ print("Degree of alice:", G.degree("alice"))
+ ```
+ 
++</template>
++<template #indexed>
++
+ For large numeric graphs (hundreds of thousands or millions of nodes), prefer `IndexedGraph` to eliminate Python label dictionaries:
+ 
+ ```python
+@@ -110,6 +118,9 @@ idx = kg.IndexedGraph(num_nodes=10_000, directed=False)
+ idx.add_edges_from([(i, (i + 1) % 10_000) for i in range(10_000)])
+ ```
+ 
++</template>
++</KgTabs>
++
+ You can also pass a contiguous 2D NumPy `int64` or `uint32` array of shape `(E, 2)` (or `(E, 3)` `int64` for integer-weighted edges) directly to `add_edges_from` — Rust extracts the buffer directly via `PyBuffer` without iterating over Python tuples.
+ 
+ ## First Algorithm
+diff --git a/docs/index.md b/docs/index.md
+index 1704960..496ae66 100644
+--- a/docs/index.md
++++ b/docs/index.md
+@@ -6,6 +6,9 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
+ 
+ <div class="kg-home">
+   <section class="kg-hero">
++    <HeroGraph />
++    <div class="kg-hero-inner">
++    <div class="kg-hero-copy">
+     <div class="kg-hero-mark">
+       <img class="kg-hero-logo kg-hero-logo-light" src="/logo.svg" alt="KernGraph logo" width="60" height="60" />
+       <img class="kg-hero-logo kg-hero-logo-dark" src="/logo-dark.svg" alt="KernGraph logo" width="60" height="60" />
+@@ -26,6 +29,8 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
+       <li>Python 3.10 or newer</li>
+       <li>Rust engine via PyO3</li>
+     </ul>
++    </div>
++    </div>
+   </section>
+ 
+   <section class="kg-section">
+@@ -49,7 +54,9 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
+   <section class="kg-section">
+     <h2 class="kg-section-title">Quick example</h2>
+ 
+-```python
++<div class="vp-doc">
++
++```python{13-20}
+ import kerngraph as kg
+ 
+ # Dense integer-ID graph with zero Python label-dictionary overhead
+@@ -73,6 +80,8 @@ res = (
+ print(res.to_dicts())
+ ```
+ 
++</div>
++
+   </section>
+ 
+   <section class="kg-section">
+diff --git a/package-lock.json b/package-lock.json
+index bab9a22..406e562 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -11,6 +11,7 @@
+         "@fontsource-variable/jetbrains-mono": "^5.3.0",
+         "@fontsource-variable/newsreader": "^5.3.0",
+         "@fontsource-variable/source-sans-3": "^5.3.1",
++        "markdown-it-mathjax3": "^4.3.2",
+         "typescript": "^5.7.2",
+         "vitepress": "^1.6.3",
+         "vue": "^3.5.13"
+@@ -1607,6 +1608,16 @@
+         "url": "https://github.com/sponsors/antfu"
+       }
+     },
++    "node_modules/@xmldom/xmldom": {
++      "version": "0.9.12",
++      "resolved": "https://registry.npmjs.org/@xmldom/xmldom/-/xmldom-0.9.12.tgz",
++      "integrity": "sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=14.6"
++      }
++    },
+     "node_modules/algoliasearch": {
+       "version": "5.65.1",
+       "resolved": "https://registry.npmjs.org/algoliasearch/-/algoliasearch-5.65.1.tgz",
+@@ -1633,6 +1644,16 @@
+         "node": ">= 14.0.0"
+       }
+     },
++    "node_modules/ansi-colors": {
++      "version": "4.1.3",
++      "resolved": "https://registry.npmjs.org/ansi-colors/-/ansi-colors-4.1.3.tgz",
++      "integrity": "sha512-/6w/C21Pm1A7aZitlI5Ni/2J6FFQN8i1Cvz3kHABAAbw93v/NlvKdVOqz7CCWz/3iv/JplRSEEZ83XION15ovw==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=6"
++      }
++    },
+     "node_modules/birpc": {
+       "version": "2.9.0",
+       "resolved": "https://registry.npmjs.org/birpc/-/birpc-2.9.0.tgz",
+@@ -1643,6 +1664,13 @@
+         "url": "https://github.com/sponsors/antfu"
+       }
+     },
++    "node_modules/boolbase": {
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/boolbase/-/boolbase-1.0.0.tgz",
++      "integrity": "sha512-JZOSA7Mo9sNGB8+UjSgzdLtokWAky1zbztM3WRLCbZ70/3cTANmQmOdR7y2g+J0e2WXywy1yS468tY+IruqEww==",
++      "dev": true,
++      "license": "ISC"
++    },
+     "node_modules/ccount": {
+       "version": "2.0.1",
+       "resolved": "https://registry.npmjs.org/ccount/-/ccount-2.0.1.tgz",
+@@ -1676,6 +1704,45 @@
+         "url": "https://github.com/sponsors/wooorm"
+       }
+     },
++    "node_modules/cheerio": {
++      "version": "1.0.0-rc.10",
++      "resolved": "https://registry.npmjs.org/cheerio/-/cheerio-1.0.0-rc.10.tgz",
++      "integrity": "sha512-g0J0q/O6mW8z5zxQ3A8E8J1hUgp4SMOvEoW/x84OwyHKe/Zccz83PVT4y5Crcr530FV6NgmKI1qvGTKVl9XXVw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "cheerio-select": "^1.5.0",
++        "dom-serializer": "^1.3.2",
++        "domhandler": "^4.2.0",
++        "htmlparser2": "^6.1.0",
++        "parse5": "^6.0.1",
++        "parse5-htmlparser2-tree-adapter": "^6.0.1",
++        "tslib": "^2.2.0"
++      },
++      "engines": {
++        "node": ">= 6"
++      },
++      "funding": {
++        "url": "https://github.com/cheeriojs/cheerio?sponsor=1"
++      }
++    },
++    "node_modules/cheerio-select": {
++      "version": "1.6.0",
++      "resolved": "https://registry.npmjs.org/cheerio-select/-/cheerio-select-1.6.0.tgz",
++      "integrity": "sha512-eq0GdBvxVFbqWgmCm7M3XGs1I8oLy/nExUnh6oLqmBditPO9AqQJrkslDpMun/hZ0yyTs8L0m85OHp4ho6Qm9g==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "dependencies": {
++        "css-select": "^4.3.0",
++        "css-what": "^6.0.1",
++        "domelementtype": "^2.2.0",
++        "domhandler": "^4.3.1",
++        "domutils": "^2.8.0"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/fb55"
++      }
++    },
+     "node_modules/comma-separated-tokens": {
+       "version": "2.0.3",
+       "resolved": "https://registry.npmjs.org/comma-separated-tokens/-/comma-separated-tokens-2.0.3.tgz",
+@@ -1687,6 +1754,16 @@
+         "url": "https://github.com/sponsors/wooorm"
+       }
+     },
++    "node_modules/commander": {
++      "version": "6.2.1",
++      "resolved": "https://registry.npmjs.org/commander/-/commander-6.2.1.tgz",
++      "integrity": "sha512-U7VdrJFnJgo4xjrHpTzu0yrHPGImdsmD95ZlgYSEajAn2JKzDhDTPG9kBTefmObL2w/ngeZnilk+OV9CG3d7UA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">= 6"
++      }
++    },
+     "node_modules/copy-anything": {
+       "version": "4.1.5",
+       "resolved": "https://registry.npmjs.org/copy-anything/-/copy-anything-4.1.5.tgz",
+@@ -1700,6 +1777,36 @@
+         "url": "https://github.com/sponsors/mesqueeb"
+       }
+     },
++    "node_modules/css-select": {
++      "version": "4.3.0",
++      "resolved": "https://registry.npmjs.org/css-select/-/css-select-4.3.0.tgz",
++      "integrity": "sha512-wPpOYtnsVontu2mODhA19JrqWxNsfdatRKd64kmpRbQgh1KtItko5sTnEpPdpSaJszTOhEMlF/RPz28qj4HqhQ==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "dependencies": {
++        "boolbase": "^1.0.0",
++        "css-what": "^6.0.1",
++        "domhandler": "^4.3.1",
++        "domutils": "^2.8.0",
++        "nth-check": "^2.0.1"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/fb55"
++      }
++    },
++    "node_modules/css-what": {
++      "version": "6.2.2",
++      "resolved": "https://registry.npmjs.org/css-what/-/css-what-6.2.2.tgz",
++      "integrity": "sha512-u/O3vwbptzhMs3L1fQE82ZSLHQQfto5gyZzwteVIEyeaY5Fc7R4dapF/BvRoSYFeqfBk4m0V1Vafq5Pjv25wvA==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "engines": {
++        "node": ">= 6"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/fb55"
++      }
++    },
+     "node_modules/csstype": {
+       "version": "3.2.4",
+       "resolved": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz",
+@@ -1731,6 +1838,75 @@
+         "url": "https://github.com/sponsors/wooorm"
+       }
+     },
++    "node_modules/dom-serializer": {
++      "version": "1.4.1",
++      "resolved": "https://registry.npmjs.org/dom-serializer/-/dom-serializer-1.4.1.tgz",
++      "integrity": "sha512-VHwB3KfrcOOkelEG2ZOfxqLZdfkil8PtJi4P8N2MMXucZq2yLp75ClViUlOVwyoHEDjYU433Aq+5zWP61+RGag==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "domelementtype": "^2.0.1",
++        "domhandler": "^4.2.0",
++        "entities": "^2.0.0"
++      },
++      "funding": {
++        "url": "https://github.com/cheeriojs/dom-serializer?sponsor=1"
++      }
++    },
++    "node_modules/dom-serializer/node_modules/entities": {
++      "version": "2.2.0",
++      "resolved": "https://registry.npmjs.org/entities/-/entities-2.2.0.tgz",
++      "integrity": "sha512-p92if5Nz619I0w+akJrLZH0MX0Pb5DX39XOwQTtXSdQQOaYH03S1uIQp4mhOZtAXrxq4ViO67YTiLBo2638o9A==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "funding": {
++        "url": "https://github.com/fb55/entities?sponsor=1"
++      }
++    },
++    "node_modules/domelementtype": {
++      "version": "2.3.0",
++      "resolved": "https://registry.npmjs.org/domelementtype/-/domelementtype-2.3.0.tgz",
++      "integrity": "sha512-OLETBj6w0OsagBwdXnPdN0cnMfF9opN69co+7ZrbfPGrdpPVNBUj02spi6B1N7wChLQiPn4CSH/zJvXw56gmHw==",
++      "dev": true,
++      "funding": [
++        {
++          "type": "github",
++          "url": "https://github.com/sponsors/fb55"
++        }
++      ],
++      "license": "BSD-2-Clause"
++    },
++    "node_modules/domhandler": {
++      "version": "4.3.1",
++      "resolved": "https://registry.npmjs.org/domhandler/-/domhandler-4.3.1.tgz",
++      "integrity": "sha512-GrwoxYN+uWlzO8uhUXRl0P+kHE4GtVPfYzVLcUxPL7KNdHKj66vvlhiweIHqYYXWlw+T8iLMp42Lm67ghw4WMQ==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "dependencies": {
++        "domelementtype": "^2.2.0"
++      },
++      "engines": {
++        "node": ">= 4"
++      },
++      "funding": {
++        "url": "https://github.com/fb55/domhandler?sponsor=1"
++      }
++    },
++    "node_modules/domutils": {
++      "version": "2.8.0",
++      "resolved": "https://registry.npmjs.org/domutils/-/domutils-2.8.0.tgz",
++      "integrity": "sha512-w96Cjofp72M5IIhpjgobBimYEfoPjx1Vx0BSX9P30WBdZW2WIKU0T1Bd0kz2eNZ9ikjKgHbEyKx8BB6H1L3h3A==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "dependencies": {
++        "dom-serializer": "^1.0.1",
++        "domelementtype": "^2.2.0",
++        "domhandler": "^4.2.0"
++      },
++      "funding": {
++        "url": "https://github.com/fb55/domutils?sponsor=1"
++      }
++    },
+     "node_modules/emoji-regex-xs": {
+       "version": "1.0.0",
+       "resolved": "https://registry.npmjs.org/emoji-regex-xs/-/emoji-regex-xs-1.0.0.tgz",
+@@ -1790,6 +1966,29 @@
+         "@esbuild/win32-x64": "0.21.5"
+       }
+     },
++    "node_modules/escape-goat": {
++      "version": "3.0.0",
++      "resolved": "https://registry.npmjs.org/escape-goat/-/escape-goat-3.0.0.tgz",
++      "integrity": "sha512-w3PwNZJwRxlp47QGzhuEBldEqVHHhh8/tIPcl6ecf2Bou99cdAt0knihBV0Ecc7CGxYduXVBDheH1K2oADRlvw==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=10"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/sindresorhus"
++      }
++    },
++    "node_modules/esm": {
++      "version": "3.2.25",
++      "resolved": "https://registry.npmjs.org/esm/-/esm-3.2.25.tgz",
++      "integrity": "sha512-U1suiZ2oDVWv4zPO56S0NcR5QriEahGtdN2OR6FiOG4WJvcjBVFB0qI4+eKoWFH483PKGuLuu6V8Z4T5g63UVA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=6"
++      }
++    },
+     "node_modules/estree-walker": {
+       "version": "2.0.2",
+       "resolved": "https://registry.npmjs.org/estree-walker/-/estree-walker-2.0.2.tgz",
+@@ -1878,6 +2077,56 @@
+         "url": "https://github.com/sponsors/wooorm"
+       }
+     },
++    "node_modules/htmlparser2": {
++      "version": "6.1.0",
++      "resolved": "https://registry.npmjs.org/htmlparser2/-/htmlparser2-6.1.0.tgz",
++      "integrity": "sha512-gyyPk6rgonLFEDGoeRgQNaEUvdJ4ktTmmUh/h2t7s+M8oPpIPxgNACWa+6ESR57kXstwqPiCut0V8NRpcwgU7A==",
++      "dev": true,
++      "funding": [
++        "https://github.com/fb55/htmlparser2?sponsor=1",
++        {
++          "type": "github",
++          "url": "https://github.com/sponsors/fb55"
++        }
++      ],
++      "license": "MIT",
++      "dependencies": {
++        "domelementtype": "^2.0.1",
++        "domhandler": "^4.0.0",
++        "domutils": "^2.5.2",
++        "entities": "^2.0.0"
++      }
++    },
++    "node_modules/htmlparser2/node_modules/entities": {
++      "version": "2.2.0",
++      "resolved": "https://registry.npmjs.org/entities/-/entities-2.2.0.tgz",
++      "integrity": "sha512-p92if5Nz619I0w+akJrLZH0MX0Pb5DX39XOwQTtXSdQQOaYH03S1uIQp4mhOZtAXrxq4ViO67YTiLBo2638o9A==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "funding": {
++        "url": "https://github.com/fb55/entities?sponsor=1"
++      }
++    },
++    "node_modules/juice": {
++      "version": "8.1.0",
++      "resolved": "https://registry.npmjs.org/juice/-/juice-8.1.0.tgz",
++      "integrity": "sha512-FLzurJrx5Iv1e7CfBSZH68dC04EEvXvvVvPYB7Vx1WAuhCp1ZPIMtqxc+WTWxVkpTIC2Ach/GAv0rQbtGf6YMA==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "cheerio": "1.0.0-rc.10",
++        "commander": "^6.1.0",
++        "mensch": "^0.3.4",
++        "slick": "^1.12.2",
++        "web-resource-inliner": "^6.0.1"
++      },
++      "bin": {
++        "juice": "bin/juice"
++      },
++      "engines": {
++        "node": ">=10.0.0"
++      }
++    },
+     "node_modules/magic-string": {
+       "version": "0.30.21",
+       "resolved": "https://registry.npmjs.org/magic-string/-/magic-string-0.30.21.tgz",
+@@ -1895,6 +2144,30 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/markdown-it-mathjax3": {
++      "version": "4.3.2",
++      "resolved": "https://registry.npmjs.org/markdown-it-mathjax3/-/markdown-it-mathjax3-4.3.2.tgz",
++      "integrity": "sha512-TX3GW5NjmupgFtMJGRauioMbbkGsOXAAt1DZ/rzzYmTHqzkO1rNAdiMD4NiruurToPApn2kYy76x02QN26qr2w==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "juice": "^8.0.0",
++        "mathjax-full": "^3.2.0"
++      }
++    },
++    "node_modules/mathjax-full": {
++      "version": "3.2.1",
++      "resolved": "https://registry.npmjs.org/mathjax-full/-/mathjax-full-3.2.1.tgz",
++      "integrity": "sha512-aUz9o16MGZdeiIBwZjAfUBTiJb7LRqzZEl1YOZ8zQMGYIyh1/nxRebxKxjDe9L+xcZCr2OHdzoFBMcd6VnLv9Q==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "dependencies": {
++        "esm": "^3.2.25",
++        "mhchemparser": "^4.1.0",
++        "mj-context-menu": "^0.6.1",
++        "speech-rule-engine": "^4.0.6"
++      }
++    },
+     "node_modules/mdast-util-to-hast": {
+       "version": "13.2.2",
+       "resolved": "https://registry.npmjs.org/mdast-util-to-hast/-/mdast-util-to-hast-13.2.2.tgz",
+@@ -1917,6 +2190,20 @@
+         "url": "https://opencollective.com/unified"
+       }
+     },
++    "node_modules/mensch": {
++      "version": "0.3.4",
++      "resolved": "https://registry.npmjs.org/mensch/-/mensch-0.3.4.tgz",
++      "integrity": "sha512-IAeFvcOnV9V0Yk+bFhYR07O3yNina9ANIN5MoXBKYJ/RLYPurd2d0yw14MDhpr9/momp0WofT1bPUh3hkzdi/g==",
++      "dev": true,
++      "license": "MIT"
++    },
++    "node_modules/mhchemparser": {
++      "version": "4.2.1",
++      "resolved": "https://registry.npmjs.org/mhchemparser/-/mhchemparser-4.2.1.tgz",
++      "integrity": "sha512-kYmyrCirqJf3zZ9t/0wGgRZ4/ZJw//VwaRVGA75C4nhE60vtnIzhl9J9ndkX/h6hxSN7pjg/cE0VxbnNM+bnDQ==",
++      "dev": true,
++      "license": "Apache-2.0"
++    },
+     "node_modules/micromark-util-character": {
+       "version": "2.1.1",
+       "resolved": "https://registry.npmjs.org/micromark-util-character/-/micromark-util-character-2.1.1.tgz",
+@@ -2011,6 +2298,19 @@
+       ],
+       "license": "MIT"
+     },
++    "node_modules/mime": {
++      "version": "2.6.0",
++      "resolved": "https://registry.npmjs.org/mime/-/mime-2.6.0.tgz",
++      "integrity": "sha512-USPkMeET31rOMiarsBNIHZKLGgvKc/LrjofAnBlOttf5ajRvqiRA8QsenbcooctK6d6Ts6aqZXBA+XbkKthiQg==",
++      "dev": true,
++      "license": "MIT",
++      "bin": {
++        "mime": "cli.js"
++      },
++      "engines": {
++        "node": ">=4.0.0"
++      }
++    },
+     "node_modules/minisearch": {
+       "version": "7.2.0",
+       "resolved": "https://registry.npmjs.org/minisearch/-/minisearch-7.2.0.tgz",
+@@ -2025,6 +2325,13 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/mj-context-menu": {
++      "version": "0.6.1",
++      "resolved": "https://registry.npmjs.org/mj-context-menu/-/mj-context-menu-0.6.1.tgz",
++      "integrity": "sha512-7NO5s6n10TIV96d4g2uDpG7ZDpIhMh0QNfGdJw/W47JswFcosz457wqz/b5sAKvl12sxINGFCn80NZHKwxQEXA==",
++      "dev": true,
++      "license": "Apache-2.0"
++    },
+     "node_modules/nanoid": {
+       "version": "3.3.20",
+       "resolved": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz",
+@@ -2044,6 +2351,40 @@
+         "node": "^10 || ^12 || ^13.7 || ^14 || >=15.0.1"
+       }
+     },
++    "node_modules/node-fetch": {
++      "version": "2.7.0",
++      "resolved": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz",
++      "integrity": "sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "whatwg-url": "^5.0.0"
++      },
++      "engines": {
++        "node": "4.x || >=6.0.0"
++      },
++      "peerDependencies": {
++        "encoding": "^0.1.0"
++      },
++      "peerDependenciesMeta": {
++        "encoding": {
++          "optional": true
++        }
++      }
++    },
++    "node_modules/nth-check": {
++      "version": "2.1.1",
++      "resolved": "https://registry.npmjs.org/nth-check/-/nth-check-2.1.1.tgz",
++      "integrity": "sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "dependencies": {
++        "boolbase": "^1.0.0"
++      },
++      "funding": {
++        "url": "https://github.com/fb55/nth-check?sponsor=1"
++      }
++    },
+     "node_modules/oniguruma-to-es": {
+       "version": "3.1.1",
+       "resolved": "https://registry.npmjs.org/oniguruma-to-es/-/oniguruma-to-es-3.1.1.tgz",
+@@ -2056,6 +2397,23 @@
+         "regex-recursion": "^6.0.2"
+       }
+     },
++    "node_modules/parse5": {
++      "version": "6.0.1",
++      "resolved": "https://registry.npmjs.org/parse5/-/parse5-6.0.1.tgz",
++      "integrity": "sha512-Ofn/CTFzRGTTxwpNEs9PP93gXShHcTq255nzRYSKe8AkVpZY7e1fpmTfOyoIvjP5HG7Z2ZM7VS9PPhQGW2pOpw==",
++      "dev": true,
++      "license": "MIT"
++    },
++    "node_modules/parse5-htmlparser2-tree-adapter": {
++      "version": "6.0.1",
++      "resolved": "https://registry.npmjs.org/parse5-htmlparser2-tree-adapter/-/parse5-htmlparser2-tree-adapter-6.0.1.tgz",
++      "integrity": "sha512-qPuWvbLgvDGilKc5BoicRovlT4MtYT6JfJyBOMDsKoiT+GiuP5qyrPCnR9HcPECIJJmZh5jRndyNThnhhb/vlA==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "parse5": "^6.0.1"
++      }
++    },
+     "node_modules/perfect-debounce": {
+       "version": "1.0.0",
+       "resolved": "https://registry.npmjs.org/perfect-debounce/-/perfect-debounce-1.0.0.tgz",
+@@ -2234,6 +2592,16 @@
+         "@types/hast": "^3.0.4"
+       }
+     },
++    "node_modules/slick": {
++      "version": "1.12.2",
++      "resolved": "https://registry.npmjs.org/slick/-/slick-1.12.2.tgz",
++      "integrity": "sha512-4qdtOGcBjral6YIBCWJ0ljFSKNLz9KkhbWtuGvUyRowl1kxfuE1x/Z/aJcaiilpb3do9bl5K7/1h9XC5wWpY/A==",
++      "dev": true,
++      "license": "MIT (http://mootools.net/license.txt)",
++      "engines": {
++        "node": "*"
++      }
++    },
+     "node_modules/source-map-js": {
+       "version": "1.3.0",
+       "resolved": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz",
+@@ -2265,6 +2633,31 @@
+         "node": ">=0.10.0"
+       }
+     },
++    "node_modules/speech-rule-engine": {
++      "version": "4.1.5",
++      "resolved": "https://registry.npmjs.org/speech-rule-engine/-/speech-rule-engine-4.1.5.tgz",
++      "integrity": "sha512-Nx4d44Ca0FQ4ve9WS8Ja6w2zkI9q7JvH1+3nI9zh4aU/vICXTZWzzYR4MyYRkk/5vcF7OMkwjYkX3qrfahfOgg==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@xmldom/xmldom": "^0.9.12",
++        "commander": "13.1.0",
++        "wicked-good-xpath": "1.3.0"
++      },
++      "bin": {
++        "sre": "bin/sre"
++      }
++    },
++    "node_modules/speech-rule-engine/node_modules/commander": {
++      "version": "13.1.0",
++      "resolved": "https://registry.npmjs.org/commander/-/commander-13.1.0.tgz",
++      "integrity": "sha512-/rFeCpNJQbhSZjGVwO9RFV3xPqbnERS8MmIQzCtD/zl6gpJuV/bMLuN92oG3F7d8oDEHHRrujSXNUr8fpjntKw==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=18"
++      }
++    },
+     "node_modules/stringify-entities": {
+       "version": "4.0.5",
+       "resolved": "https://registry.npmjs.org/stringify-entities/-/stringify-entities-4.0.5.tgz",
+@@ -2300,6 +2693,13 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/tr46": {
++      "version": "0.0.3",
++      "resolved": "https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz",
++      "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/trim-lines": {
+       "version": "3.0.1",
+       "resolved": "https://registry.npmjs.org/trim-lines/-/trim-lines-3.0.1.tgz",
+@@ -2311,6 +2711,13 @@
+         "url": "https://github.com/sponsors/wooorm"
+       }
+     },
++    "node_modules/tslib": {
++      "version": "2.9.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
++      "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
++      "dev": true,
++      "license": "0BSD"
++    },
+     "node_modules/typescript": {
+       "version": "5.9.3",
+       "resolved": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz",
+@@ -2398,6 +2805,16 @@
+         "url": "https://opencollective.com/unified"
+       }
+     },
++    "node_modules/valid-data-url": {
++      "version": "3.0.1",
++      "resolved": "https://registry.npmjs.org/valid-data-url/-/valid-data-url-3.0.1.tgz",
++      "integrity": "sha512-jOWVmzVceKlVVdwjNSenT4PbGghU0SBIizAev8ofZVgivk/TVHXSbNL8LP6M3spZvkR9/QolkyJavGSX5Cs0UA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=10"
++      }
++    },
+     "node_modules/vfile": {
+       "version": "6.0.3",
+       "resolved": "https://registry.npmjs.org/vfile/-/vfile-6.0.3.tgz",
+@@ -2552,6 +2969,91 @@
+         }
+       }
+     },
++    "node_modules/web-resource-inliner": {
++      "version": "6.0.1",
++      "resolved": "https://registry.npmjs.org/web-resource-inliner/-/web-resource-inliner-6.0.1.tgz",
++      "integrity": "sha512-kfqDxt5dTB1JhqsCUQVFDj0rmY+4HLwGQIsLPbyrsN9y9WV/1oFDSx3BQ4GfCv9X+jVeQ7rouTqwK53rA/7t8A==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "ansi-colors": "^4.1.1",
++        "escape-goat": "^3.0.0",
++        "htmlparser2": "^5.0.0",
++        "mime": "^2.4.6",
++        "node-fetch": "^2.6.0",
++        "valid-data-url": "^3.0.0"
++      },
++      "engines": {
++        "node": ">=10.0.0"
++      }
++    },
++    "node_modules/web-resource-inliner/node_modules/domhandler": {
++      "version": "3.3.0",
++      "resolved": "https://registry.npmjs.org/domhandler/-/domhandler-3.3.0.tgz",
++      "integrity": "sha512-J1C5rIANUbuYK+FuFL98650rihynUOEzRLxW+90bKZRWB6A1X1Tf82GxR1qAWLyfNPRvjqfip3Q5tdYlmAa9lA==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "dependencies": {
++        "domelementtype": "^2.0.1"
++      },
++      "engines": {
++        "node": ">= 4"
++      },
++      "funding": {
++        "url": "https://github.com/fb55/domhandler?sponsor=1"
++      }
++    },
++    "node_modules/web-resource-inliner/node_modules/entities": {
++      "version": "2.2.0",
++      "resolved": "https://registry.npmjs.org/entities/-/entities-2.2.0.tgz",
++      "integrity": "sha512-p92if5Nz619I0w+akJrLZH0MX0Pb5DX39XOwQTtXSdQQOaYH03S1uIQp4mhOZtAXrxq4ViO67YTiLBo2638o9A==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "funding": {
++        "url": "https://github.com/fb55/entities?sponsor=1"
++      }
++    },
++    "node_modules/web-resource-inliner/node_modules/htmlparser2": {
++      "version": "5.0.1",
++      "resolved": "https://registry.npmjs.org/htmlparser2/-/htmlparser2-5.0.1.tgz",
++      "integrity": "sha512-vKZZra6CSe9qsJzh0BjBGXo8dvzNsq/oGvsjfRdOrrryfeD9UOBEEQdeoqCRmKZchF5h2zOBMQ6YuQ0uRUmdbQ==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "domelementtype": "^2.0.1",
++        "domhandler": "^3.3.0",
++        "domutils": "^2.4.2",
++        "entities": "^2.0.0"
++      },
++      "funding": {
++        "url": "https://github.com/fb55/htmlparser2?sponsor=1"
++      }
++    },
++    "node_modules/webidl-conversions": {
++      "version": "3.0.1",
++      "resolved": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz",
++      "integrity": "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==",
++      "dev": true,
++      "license": "BSD-2-Clause"
++    },
++    "node_modules/whatwg-url": {
++      "version": "5.0.0",
++      "resolved": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz",
++      "integrity": "sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "tr46": "~0.0.3",
++        "webidl-conversions": "^3.0.0"
++      }
++    },
++    "node_modules/wicked-good-xpath": {
++      "version": "1.3.0",
++      "resolved": "https://registry.npmjs.org/wicked-good-xpath/-/wicked-good-xpath-1.3.0.tgz",
++      "integrity": "sha512-Gd9+TUn5nXdwj/hFsPVx5cuHHiF5Bwuc30jZ4+ronF1qHK5O7HD0sgmXWSEgwKquT3ClLoKPVbO6qGwVwLzvAw==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/zwitch": {
+       "version": "2.0.4",
+       "resolved": "https://registry.npmjs.org/zwitch/-/zwitch-2.0.4.tgz",
+diff --git a/package.json b/package.json
+index 32fdad3..b8f931c 100644
+--- a/package.json
++++ b/package.json
+@@ -13,6 +13,7 @@
+     "@fontsource-variable/jetbrains-mono": "^5.3.0",
+     "@fontsource-variable/newsreader": "^5.3.0",
+     "@fontsource-variable/source-sans-3": "^5.3.1",
++    "markdown-it-mathjax3": "^4.3.2",
+     "typescript": "^5.7.2",
+     "vitepress": "^1.6.3",
+     "vue": "^3.5.13"

@@ -84,7 +84,12 @@ From `pyproject.toml`:
 
 Create an undirected labelled graph with `kg.Graph()` or a dense integer graph with `kg.IndexedGraph(...)`:
 
-```python
+<KgTabs :tabs="[{ id: 'labelled', label: 'Labelled graph' }, { id: 'indexed', label: 'Indexed graph' }]">
+<template #labelled>
+
+Use `Graph` when your nodes are names, tuples, or any other hashable Python objects:
+
+```python{4-9}
 import kerngraph as kg
 
 G = kg.Graph()
@@ -101,6 +106,9 @@ print("Neighbors of bob:", G.neighbors("bob"))
 print("Degree of alice:", G.degree("alice"))
 ```
 
+</template>
+<template #indexed>
+
 For large numeric graphs (hundreds of thousands or millions of nodes), prefer `IndexedGraph` to eliminate Python label dictionaries:
 
 ```python
@@ -109,6 +117,9 @@ import kerngraph as kg
 idx = kg.IndexedGraph(num_nodes=10_000, directed=False)
 idx.add_edges_from([(i, (i + 1) % 10_000) for i in range(10_000)])
 ```
+
+</template>
+</KgTabs>
 
 You can also pass a contiguous 2D NumPy `int64` or `uint32` array of shape `(E, 2)` (or `(E, 3)` `int64` for integer-weighted edges) directly to `add_edges_from` — Rust extracts the buffer directly via `PyBuffer` without iterating over Python tuples.
 

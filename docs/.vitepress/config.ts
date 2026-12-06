@@ -1,4 +1,8 @@
 import { defineConfig } from 'vitepress'
+import mathjax3 from 'markdown-it-mathjax3'
+
+// Tags emitted by MathJax's SVG output. Vue must treat them as native elements.
+const isMathTag = (tag: string) => tag.startsWith('mjx-')
 
 export default defineConfig({
   title: 'KernGraph',
@@ -7,9 +11,20 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: false,
 
+  // Docs use LaTeX ($O(V + E)$, $$ blocks) throughout; render it at build time.
+  markdown: {
+    config: (md) => {
+      // The plugin's typings target an older markdown-it than VitePress bundles; runtime is fine.
+      md.use(mathjax3 as never)
+    },
+  },
+  vue: {
+    template: { compilerOptions: { isCustomElement: isMathTag } },
+  },
+
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
-    ['meta', { name: 'theme-color', content: '#b04a12' }],
+    ['meta', { name: 'theme-color', content: '#2b57cf' }],
   ],
 
   themeConfig: {

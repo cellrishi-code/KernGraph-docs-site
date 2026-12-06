@@ -72,3 +72,50 @@ Because `npm run docs:build` produces purely static HTML, CSS, and JavaScript fi
 - **GitHub Pages** (`peaceiris/actions-gh-pages` or `actions/deploy-pages` publishing `docs-site/docs/.vitepress/dist`)
 - **Cloudflare Pages** / **Netlify** / **Vercel** (build command: `npm run docs:build`, output directory: `docs/.vitepress/dist`, root directory: `docs-site`)
 - Any static object store or web server (Nginx, Caddy, S3).
+
+## Theme architecture
+
+The site is VitePress with a custom theme in `docs/.vitepress/theme/`.
+
+| File | Role |
+| :--- | :--- |
+| `custom.css` | Design tokens (palette, type, glass), graph-paper background, document typography |
+| `enhance.css` | Interactive layer: reading progress, outline rail, code blocks, tabs, stepper, CSR explorer, reveal, print and reduced-motion rules |
+| `home.css` | Home page stage and sections |
+| `Layout.vue` | Wraps the default layout: progress bar, breadcrumbs, aside readout, scroll reveal |
+| `composables/` | `useReadingProgress` (shared state), `useReveal` (scroll reveal) |
+
+**Colour meaning.** Blue (`--vp-c-brand-*`, from the logo) is structure: links, nodes, edges, rules. Copper (`--kg-signal`) means "you are here": the active outline node, the current sidebar page, the reading-progress head, and the BFS wavefront. Keep that distinction when adding components.
+
+### Doc components
+
+````md
+<!-- Tabs for anything that is not a plain code group. Panels are real markdown. -->
+<KgTabs :tabs="[{ id: 'example', label: 'Example' }, { id: 'output', label: 'Output' }]">
+<template #example>
+
+```python
+print("hello")
+```
+
+</template>
+<template #output>
+
+Any markdown here.
+
+</template>
+</KgTabs>
+
+<!-- Step through BFS or DFS on the same graphs as the algorithm pages -->
+<TraversalPlayer algorithm="bfs" />
+<TraversalPlayer algorithm="dfs" />
+
+<!-- Interactive CSR layout (V=4, E=5 example from the figure) -->
+<CsrExplorer />
+````
+
+Leave a blank line before and after markdown inside `<template #id>` blocks. Expandable deep-dives use the built-in `::: details Title` container, which is styled in `enhance.css`. Highlight code lines with ` ```python{2,4-6} ` or a trailing `// [!code highlight]`.
+
+### Motion rules
+
+Animate only `transform` and `opacity`; nothing runs on scroll except the progress bar's transform; every effect is disabled under `prefers-reduced-motion`; the hero canvas pauses when off-screen or in a hidden tab. Math is rendered at build time by `markdown-it-mathjax3`.
