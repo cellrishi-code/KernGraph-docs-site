@@ -17,8 +17,8 @@ KernGraph assumes a **simple graph** model per direction: `MutableGraph` dedupli
 - **Directed (`DiGraph`, `directed=True`)**: An edge $(u \to v)$ is asymmetric. `out_adj` / `offsets` store outgoing edges, while `in_degrees` maintains per-node in-degree counts in `Vec<u32>`. `degree(u)` returns `in_degree(u) + out_degree(u)`.
 
 Algorithms validate directionality explicitly:
-- `topological_sort` requires a directed graph (`GraphError::RequiresDirected`).
-- `minimum_spanning_tree`, `bridges`, and `articulation_points` require an undirected graph (`GraphError::RequiresUndirected`).
+- `topological_sort`, `lexicographical_topological_sort`, `dag_longest_path`, `dag_transitive_reduction`, and `condensation` require a directed graph (`GraphError::RequiresDirected`).
+- `minimum_spanning_tree`, `bridges`, `articulation_points`, `common_neighbors`, `jaccard_coefficient`, `adamic_adar_index`, `resource_allocation_index`, `preferential_attachment`, `triangles`, and `transitivity` require an undirected graph (`GraphError::RequiresUndirected`).
 
 ## Weighted and Unweighted Graphs
 
@@ -38,8 +38,8 @@ Internally, KernGraph identifies every node with `NodeId(u32)` and every edge in
 | :--- | :--- | :--- |
 | Node identifiers | Contiguous integers `0, 1, ..., N-1` | Any hashable Python object (`str`, `tuple`, `int`, ...) |
 | Python label memory | `0` bytes | `_label_to_id` dict + `_id_to_label` list + `_free_ids` |
-| Attributes | Typed Rust columns (`set_node_property`) | Lazy Python dicts (`_node_attrs`, `_edge_attrs`) |
-| Bulk edge input | Accepts 2D NumPy `int64`/`uint32` arrays via `PyBuffer` | Translates Python labels to `int` IDs before bulk Rust insert |
+| Attributes | Typed Rust columns (`set_node_property`) | Lazy Python dicts (`_node_attrs`, `_edge_attrs`) + scalar auto-sync to Rust columns |
+| Bulk edge input | Accepts 1D (`add_edges_from_arrays`) and 2D NumPy arrays via `PyBuffer` | Translates Python labels to `int` IDs before bulk Rust insert (or NumPy factorization for Pandas/Polars/Arrow) |
 
 ## Mutable Graph Representation
 
@@ -76,9 +76,11 @@ The same example, interactive. Select a node to see which slice of `destinations
 ## Graph Conversion
 
 - **Mutable → CSR**: `G.to_csr()` calls `CsrGraph::from_mutable(&self)`, stripping any `NodeId::TOMBSTONE` entries, packing contiguous `offsets` and `destinations`, and cloning `TypedPropertyStore` (plus Python label maps on `Graph`/`DiGraph`).
-- **Edge list → CSR directly**: `CsrGraph.from_edges(num_nodes, edges, directed=False)` builds a `CsrGraph` in two passes (degree counting + prefix sum + scatter) without ever allocating intermediate `Vec<Vec<NodeId>>` buffers.
-- **Reverse CSR**: `C.reverse()` builds the transposed directed `CsrGraph` in $O(V + E)$.
-- **NumPy export**: `C.to_csr_arrays()` exports `(offsets, destinations, weights)` as NumPy arrays; `G.to_edge_array()` exports `(E, 2)` `uint32` edges.
+- **CSR → Labelled**: `C.to_labelled()` and `M.to_labelled()` materialize a `CsrGraph` or `MmapGraph` back into a mutable `Graph` or `DiGraph` using stored labels.
+- **Labelled → Indexed**: `G.to_indexed()` returns `(IndexedGraph, labels)` for maximum algorithm throughput without dictionary lookups.
+- **Edge list / CSR arrays → CSR directly**: `CsrGraph.from_edges(num_nodes, edges, directed=False, weights=None)` and `CsrGraph.from_csr_arrays(num_nodes, offsets, destinations, directed=False, weights=None)` build a `CsrGraph` without allocating intermediate `Vec<Vec<NodeId>>` buffers.
+- **Directed ↔ Undirected & Reverse**: `G.to_directed()`, `G.to_undirected()`, and `G.reverse()` transform graph orientation in Rust/Python.
+- **NumPy export**: `C.to_csr_arrays()` exports `(offsets, destinations, weights)` as NumPy arrays; `G.to_edge_array()` exports `(E, 2)` `uint32` edges; `as_numpy=True` on vector analytics returns writable `np.ndarray`s directly from Rust byte buffers.
 
 ## Memory-Efficient Storage Summary
 

@@ -15,19 +15,20 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
     </div>
     <h1 class="kg-hero-title">KernGraph — A memory-efficient graph computing engine for Python, powered by Rust.</h1>
     <p class="kg-hero-subtitle">
-      KernGraph stores graph topology in compact 32-bit Rust buffers and executes algorithms, declarative queries, binary persistence, and graph layouts in compiled native code while releasing the Python GIL.
+      KernGraph stores graph topology in compact 32-bit Rust buffers and executes 60+ graph algorithms, declarative queries, binary persistence, PyData interop, and interactive layouts in compiled native code while releasing the Python GIL.
     </p>
     <div class="kg-hero-actions">
       <a class="kg-btn-primary" href="/getting-started/">Get started</a>
+      <a class="kg-btn-secondary" href="/getting-started/#what-s-new-in-v0-3-0">What’s new in v0.3.0</a>
       <a class="kg-btn-secondary" href="/api/">Python API reference</a>
       <a class="kg-btn-secondary" href="https://github.com/cellrishi-code/KernGraph" target="_blank" rel="noreferrer">GitHub</a>
-      <a class="kg-btn-secondary" href="https://pypi.org/project/kerngraph/" target="_blank" rel="noreferrer">PyPI</a>
     </div>
     <InstallCommand />
     <ul class="kg-facts">
-      <li>Version 0.1.0</li>
-      <li>Python 3.10 or newer</li>
-      <li>Rust engine via PyO3</li>
+      <li>Version 0.3.0</li>
+      <li>Python 3.10 – 3.14</li>
+      <li>Rust + PyO3 + Rayon</li>
+      <li>PEP 561 Typed</li>
     </ul>
     </div>
     </div>
@@ -45,7 +46,7 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
       <div class="kg-entry">
         <h3>Rust topology, familiar Python ergonomics</h3>
         <p>
-          KernGraph keeps graph topology in contiguous Rust memory using 32-bit <code>NodeId(u32)</code> indices, Compressed Sparse Row (CSR) arrays, bitsets, and lazy property columns. Heavy operations release the GIL via <code>py.detach</code> while exposing a NetworkX-inspired Python API.
+          KernGraph keeps graph topology in contiguous Rust memory using 32-bit <code>NodeId(u32)</code> indices, Compressed Sparse Row (CSR) arrays, bitsets, and lazy property columns. Heavy operations release the GIL via <code>py.detach</code> while exposing NetworkX-compatible live views, functional algorithms, and zero-copy NumPy outputs.
         </p>
       </div>
     </div>
@@ -56,25 +57,29 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
 
 <div class="vp-doc">
 
-```python{13-20}
+```python{1-25}
 import kerngraph as kg
 
-# Dense integer-ID graph with zero Python label-dictionary overhead
-G = kg.IndexedGraph(num_nodes=100_000, directed=False)
-G.add_edges_from([(i, (i + 1) % 100_000) for i in range(100_000)])
+# 1. Familiar NetworkX-style graphs with live views & functional algorithms
+G = kg.Graph([("alice", "bob", 1.5), ("bob", "carol", 2.0), ("carol", "dave")], name="team")
+G.nodes["alice"]["role"] = "lead"         # Live proxy synced to Rust query columns
+G["alice"]["bob"]["weight"] = 2.5         # Live edge weight/attr mutation
 
-# Pack into immutable Compressed Sparse Row storage for analytics
-C = G.to_csr()
-print("Components:", len(C.connected_components()))
-print("Owned bytes:", C.memory_usage())
+scores = kg.pagerank(G)
+routes = kg.k_shortest_paths(G, "alice", "dave", k=2, weight="weight")
 
-# Run a declarative query compiled and executed in Rust
+# 2. High-scale analytics without Python dicts + zero-copy NumPy output
+big = kg.erdos_renyi_graph(100_000, 0.0001, seed=42, as_labelled=False)
+csr = big.to_csr()
+pr_np = csr.pagerank(parallel=True, as_numpy=True)
+print("Scores ndarray:", pr_np["scores"].shape, "Owned bytes:", csr.memory_usage())
+
+# 3. Declarative query over node attributes & structural metrics
 res = (
-    C.query()
+    G.query()
      .nodes()
-     .where(degree__gte=2)
-     .select("id", "degree")
-     .limit(5)
+     .where(role="lead", degree__gte=1)
+     .select("id", "role", "degree")
      .execute()
 )
 print(res.to_dicts())
@@ -88,46 +93,46 @@ print(res.to_dicts())
     <h2 class="kg-section-title">Core capabilities</h2>
     <div class="kg-index">
       <div class="kg-entry">
-        <h3>Dual storage engine</h3>
+        <h3>Dual storage &amp; live views</h3>
         <p>
-          Build dynamically in <code>MutableGraph</code> (<code>Graph</code>, <code>DiGraph</code>, <code>IndexedGraph</code>) with tombstone compaction, then freeze into contiguous <code>CsrGraph</code> arrays.
+          Build dynamically in <code>Graph</code>, <code>DiGraph</code>, or <code>IndexedGraph</code> with live NetworkX-compatible views (<code>G.nodes</code>, <code>G.edges</code>, <code>G.adj</code>, <code>G.degree</code>), tombstone compaction, and immutable <code>CsrGraph</code> arrays.
         </p>
-        <a class="kg-entry-link" href="/memory/">Memory architecture</a>
+        <a class="kg-entry-link" href="/getting-started/graph-types-and-io">Graph types, views &amp; I/O</a>
       </div>
       <div class="kg-entry">
-        <h3>Native graph algorithms</h3>
+        <h3>60+ native Rust algorithms</h3>
         <p>
-          BFS, DFS, shortest paths, Dijkstra, Bellman-Ford, WCC/SCC, PageRank, centralities, Kruskal/Prim MST, topological sort, clustering, bridges, and articulation points.
+          Bidirectional BFS, Yen’s <em>k</em>-shortest paths, HITS, Eigenvector, Katz, Harmonic &amp; Edge Betweenness centrality, Louvain &amp; Label Propagation communities, Dinic max-flow / min-cut, Hopcroft-Karp matching, link prediction, graph coloring, Eulerian circuits, and 11 Rust generators.
         </p>
         <a class="kg-entry-link" href="/algorithms/">Algorithms reference</a>
       </div>
       <div class="kg-entry">
         <h3>Declarative query engine</h3>
         <p>
-          Fluent <code>G.query()</code> builder compiled by <code>kerngraph-query</code> with indexed node lookups, early-stop limits, streaming aggregations, and induced subgraph extraction.
+          Immutable fluent <code>G.query()</code> builder compiled by <code>kerngraph-query</code> with attribute auto-sync on <code>Graph</code>/<code>DiGraph</code>, indexed lookups, early-stop limits, streaming aggregations, induced subgraphs, and Pandas/Polars/Arrow export.
         </p>
         <a class="kg-entry-link" href="/query-engine/">Query engine</a>
       </div>
       <div class="kg-entry">
-        <h3>.kg snapshots and mmap</h3>
+        <h3>.kg v2 metadata, mmap &amp; WAL</h3>
         <p>
-          Versioned binary <code>.kg</code> format with IEEE CRC32 header and payload checksums, atomic writes, read-only <code>MmapGraph</code>, and staged transactions with optional WAL.
+          Versioned binary <code>.kg</code> snapshots with IEEE CRC32 checksums, persisted labels/tuples/node &amp; edge attributes, label-aware <code>MmapGraph</code>, and atomic transactions with WAL replay.
         </p>
         <a class="kg-entry-link" href="/persistence/">Persistence and WAL</a>
       </div>
       <div class="kg-entry">
-        <h3>Rust graph layouts</h3>
+        <h3>PyData, GraphML &amp; NetworkX I/O</h3>
         <p>
-          Seven layout algorithms (including spatial-grid Fruchterman-Reingold), degree/BFS/uniform sampling, community aggregation, LOD selection, and optional Plotly/Matplotlib/HTML output.
+          Zero-loop SciPy CSR bridge, vectorized Pandas, Polars, and PyArrow edge-list adapters, attribute-aware GraphML, EdgeList, CSV/JSON I/O, and <code>kerngraph.compat</code> NetworkX conversion.
         </p>
-        <a class="kg-entry-link" href="/visualization/">Visualization</a>
+        <a class="kg-entry-link" href="/api/#interoperability-and-file-i-o">Interop &amp; I/O API</a>
       </div>
       <div class="kg-entry">
-        <h3>NetworkX interoperability</h3>
+        <h3>Interactive Rust visualization</h3>
         <p>
-          Convert existing <code>networkx.Graph</code> and <code>networkx.DiGraph</code> instances via optional <code>kerngraph.compat</code> helpers without making NetworkX a core dependency.
+          Seven Rust layout algorithms (including spatial-grid Fruchterman-Reingold), sampling, community aggregation, LOD selection, and an interactive HTML5 canvas explorer with node search, tooltips, and directed arrows.
         </p>
-        <a class="kg-entry-link" href="/api/#kerngraph-compat">Compat API</a>
+        <a class="kg-entry-link" href="/visualization/">Visualization</a>
       </div>
     </div>
   </section>
@@ -142,7 +147,7 @@ print(res.to_dicts())
       <div class="kg-entry">
         <h3>Explore the documentation</h3>
         <p>
-          Start with <a href="/getting-started/">Getting Started</a> for installation and your first graph, dive into <a href="/architecture/">Architecture</a> and <a href="/memory/">Memory Design</a> for Rust internals, or inspect <a href="/benchmarks/">Benchmarking</a> and <a href="/roadmap/">Roadmap &amp; Limitations</a> for an honest assessment of current scope.
+          Start with <a href="/getting-started/">Getting Started</a> for installation and v0.3.0 highlights, walk through runnable snippets in <a href="/examples/">Examples &amp; Tutorials</a>, or dive into <a href="/architecture/">Architecture</a> and <a href="/memory/">Memory Design</a> for Rust internals.
         </p>
       </div>
       <div class="kg-entry">

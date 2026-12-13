@@ -40,8 +40,9 @@ export default defineConfig({
       { text: 'Benchmarks', link: '/benchmarks/' },
       { text: 'Reports', link: '/reports/' },
       {
-        text: 'v0.1.0',
+        text: 'v0.3.0',
         items: [
+          { text: 'What’s New in v0.3.0', link: '/getting-started/#what-s-new-in-v0-3-0' },
           { text: 'Roadmap & Limitations', link: '/roadmap/' },
           { text: 'Contributing', link: '/contributing/' },
           { text: 'GitHub Repository', link: 'https://github.com/cellrishi-code/KernGraph' },
@@ -56,7 +57,7 @@ export default defineConfig({
         items: [
           { text: 'Overview', link: '/' },
           { text: 'Getting Started', link: '/getting-started/' },
-          { text: 'Graph Types, Labels & I/O', link: '/getting-started/graph-types-and-io' },
+          { text: 'Graph Types, Views & I/O', link: '/getting-started/graph-types-and-io' },
           { text: 'Core Concepts', link: '/concepts/' },
         ],
       },
@@ -76,10 +77,13 @@ export default defineConfig({
         items: [
           { text: 'Overview & Workspaces', link: '/algorithms/' },
           { text: 'Traversal (BFS & DFS)', link: '/algorithms/traversal' },
-          { text: 'Shortest Paths', link: '/algorithms/shortest-paths' },
+          { text: 'Shortest Paths & Routing', link: '/algorithms/shortest-paths' },
           { text: 'Connectivity & Components', link: '/algorithms/connectivity' },
-          { text: 'Centrality & PageRank', link: '/algorithms/centrality' },
+          { text: 'Communities, Flows & Matching', link: '/algorithms/communities-and-flows' },
+          { text: 'Centrality & Link Analysis', link: '/algorithms/centrality' },
+          { text: 'Link Prediction & Similarity', link: '/algorithms/link-prediction' },
           { text: 'Spanning Trees, DAGs & Structure', link: '/algorithms/structure-and-trees' },
+          { text: 'Generators & Operators', link: '/algorithms/generators-and-operators' },
         ],
       },
       {
@@ -130,7 +134,7 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'Released under the MIT License. Documentation built from KernGraph v0.1.0 source.',
+      message: 'Released under the MIT License. Documentation built for KernGraph v0.3.0.',
       copyright: 'Copyright © KernGraph Contributors',
     },
   },

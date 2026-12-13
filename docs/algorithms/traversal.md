@@ -77,7 +77,9 @@ Parents: {'A': None, 'B': 'A', 'C': 'A', 'D': 'B', 'E': 'C'}
 
 ### 1. What It Does
 
-Explores as far as possible along each branch from `source` before backtracking, returning the visitation order (and `parents` array on indexed graphs).
+Explores as far as possible along each branch from `source` before backtracking, returning both the visitation `order` and the DFS spanning-tree `parents` across all graph types (`Graph`, `DiGraph`, `IndexedGraph`, `CsrGraph`, and `MmapGraph`).
+
+For NetworkX-style edge iteration, you can also use `kg.bfs_edges(G, source)` and `kg.dfs_edges(G, source)`, which reconstruct exact branching tree edges from `parents`.
 
 ### 2. Conceptual Explanation
 
@@ -109,22 +111,26 @@ $O(V + d_{\max})$ for `visited`, `parents`, `ws.stack` (in the worst case up to 
 ```python
 import kerngraph as kg
 
-G = kg.IndexedGraph(num_nodes=5, directed=True)
-G.add_edges_from([(0, 1), (0, 2), (1, 3), (2, 4)])
+G = kg.DiGraph()
+G.add_edges_from([("root", "a"), ("a", "b"), ("root", "c")])
 
-res = G.dfs(0)
+res = G.dfs("root")
 print("Order:", res["order"])
 print("Parents:", res["parents"])
+print("DFS tree edges:", kg.dfs_edges(G, "root"))
+print("BFS tree edges:", kg.bfs_edges(G, "root"))
 ```
 
 ### 7. Expected Output
 
 ```text
-Order: [0, 1, 3, 2, 4]
-Parents: [None, 0, 0, 1, 2]
+Order: ['root', 'a', 'b', 'c']
+Parents: {'root': None, 'a': 'root', 'b': 'a', 'c': 'root'}
+DFS tree edges: [('root', 'a'), ('a', 'b'), ('root', 'c')]
+BFS tree edges: [('root', 'a'), ('root', 'c'), ('a', 'b')]
 ```
 
-*(Note: on labelled `Graph` / `DiGraph`, `G.dfs(source)` returns `{"order": [...]}`.)*
+*(Note: on `IndexedGraph` / `CsrGraph` / `MmapGraph`, `parents` is a `list` indexed by `NodeId` with `None` for the root or unvisited nodes.)*
 
 ### 8. Practical Applications
 
@@ -134,4 +140,4 @@ Parents: [None, 0, 0, 1, 2]
 ### 9. Limitations
 
 - Does not produce shortest paths; use `bfs()` or `shortest_path()` for minimum-hop paths.
-- On `Graph` / `DiGraph`, `dfs()` returns only `"order"` (use `IndexedGraph` / `CsrGraph` if you also need the `"parents"` array).
+- `dfs()` explores neighbors according to the graph's underlying adjacency order.

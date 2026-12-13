@@ -27,13 +27,13 @@ Rust Graph Engine                                                 │
 - **Dependencies**: `thiserror`, `rayon`. **Zero Python dependencies.**
 - **Data structures**: `NodeId(u32)`, `EdgeId(u32)`, `Edge`, `WeightedEdge`, `MutableGraph`, `CsrGraph`, `CompactBitset`, `TypedPropertyStore`, `PartitionMetadata`, `MemoryReport`, `CompactionStats`.
 - **Unified `GraphView` trait**: Defines a single read-only interface (`node_capacity`, `node_count`, `edge_count`, `is_directed`, `has_node`, `out_degree`, `in_degree`, `out_neighbors_slice`, `visit_out_neighbors`, `visit_active_nodes`, `has_edge`, `edge_weight`, `node_properties`, `memory_report`) implemented by `MutableGraph`, `CsrGraph`, and `MmapCsrGraph`.
-- **Algorithms & workspaces**: Single-threaded and Rayon-parallel graph algorithms parameterized over `<G: GraphView>` alongside reusable workspaces (`TraversalWorkspace`, `ShortestPathWorkspace`, `CentralityWorkspace`, `ComponentWorkspace`).
+- **Algorithms, generators & workspaces**: Single-threaded and Rayon-parallel graph algorithms parameterized over `<G: GraphView>` (traversals, shortest paths, Yen’s *k*-shortest paths, HITS/Eigenvector/Katz/Harmonic/Edge-Betweenness centralities, Louvain & Label Propagation communities, Dinic max-flow/min-cut, Hopcroft-Karp matching, link prediction, graph coloring, condensation, Eulerian circuits, DAG tools, and 11 pure-Rust generators) alongside reusable workspaces (`TraversalWorkspace`, `ShortestPathWorkspace`, `CentralityWorkspace`, `ComponentWorkspace`).
 
 ### `kerngraph-storage`
 
 - **Dependencies**: `kerngraph-core`, `thiserror`, `memmap2`.
-- **Binary `.kg` v1 snapshots**: `encode_csr_snapshot`, `encode_mutable_snapshot`, `decode_snapshot`, `parse_header`, `save_csr`, `save_mutable`, `load_snapshot`, and pure-Rust IEEE 802.3 `crc32`. Atomic disk writes use a temporary sibling file, `flush()`, `sync_all()`, and `std::fs::rename`.
-- **Memory-mapped storage**: `MmapCsrGraph` wraps `memmap2::Mmap` read-only, validates headers/bounds/checksums, and implements `GraphView` with zero-copy slice access when little-endian and properly aligned.
+- **Binary `.kg` v1 snapshots & text I/O**: `encode_csr_snapshot`, `encode_mutable_snapshot`, `decode_snapshot`, `parse_header`, `save_csr`, `save_mutable`, `load_snapshot`, pure-Rust IEEE 802.3 `crc32`, plus native CSV, JSON, EdgeList, and GraphML readers/writers. Atomic disk writes use a temporary sibling file, `flush()`, `sync_all()`, and `std::fs::rename`.
+- **Memory-mapped storage**: `MmapCsrGraph` wraps `memmap2::Mmap` read-only, validates headers/bounds/checksums, exposes stored `labels_blob`, and implements `GraphView` with zero-copy slice access when little-endian and properly aligned.
 - **Transactions & WAL**: `GraphTransaction` stages `GraphOp`s on a cloned `MutableGraph` before committing atomically, with optional CRC32-checksummed Write-Ahead Logging (`KGWL`) and `replay_wal`.
 
 ### `kerngraph-query`
@@ -52,23 +52,28 @@ Rust Graph Engine                                                 │
 ### `kerngraph-python`
 
 - **Dependencies**: `kerngraph-core`, `kerngraph-storage`, `kerngraph-query`, `kerngraph-viz`, `pyo3` (`extension-module`).
-- **Exposes `kerngraph._kerngraph`**: `NativeMutableGraph`, `NativeCsrGraph`, `NativeMmapGraph`, `load_snapshot_native`, and `edge_bundle_controls_native`.
-- **Shared macro dispatch**: `impl_graph_pymethods!` generates identical Python bindings for analytics, queries, and layouts across all three native graph classes without code duplication.
-- **Buffer extraction & error translation**: `conversion.rs` uses `PyBuffer<i64>` and `PyBuffer<u32>` for contiguous 2D NumPy arrays and maps Rust `GraphError`, `StorageError`, `QueryError`, and `VizError` variants cleanly to `KeyError`, `ValueError`, `IOError`, and `RuntimeError`.
+- **Exposes `kerngraph._kerngraph`**: `NativeMutableGraph`, `NativeCsrGraph`, `NativeMmapGraph`, `load_snapshot_native`, `edge_bundle_controls_native`, native CSV/JSON/EdgeList/GraphML importers, native graph operators (`compose_native`, `intersection_native`, `disjoint_union_native`), and 11 `gen_*` Rust generators.
+- **Shared macro dispatch**: `impl_graph_pymethods!` generates identical Python bindings for analytics, queries, and layouts across all three native graph classes without code duplication, plus `raw_bytes=True` `PyByteArray` paths for zero-copy NumPy `np.frombuffer` array creation.
+- **Buffer extraction & error translation**: `conversion.rs` uses `PyBuffer<i64>`, `PyBuffer<i32>`, `PyBuffer<u32>`, `PyBuffer<usize>`, `PyBuffer<f64>`, and `PyBuffer<f32>` for contiguous 1D/2D NumPy arrays and maps Rust `GraphError`, `StorageError`, `QueryError`, and `VizError` variants cleanly to `KeyError`, `ValueError`, `IOError`, and `RuntimeError`.
 
 ## Python API ↔ Native Rust Relationship
 
 ```text
-python/kerngraph/graphs.py
-  ├── IndexedGraph  ──owns──▶ NativeMutableGraph  (direct integer IDs, zero label dict)
-  ├── CsrGraph      ──owns──▶ NativeCsrGraph      (+ optional label maps if converted from Graph)
-  ├── MmapGraph     ──owns──▶ NativeMmapGraph     (read-only mmap)
-  ├── Graph         ──owns──▶ NativeMutableGraph  + _label_to_id / _id_to_label / lazy _node_attrs / _edge_attrs
-  └── DiGraph       ──owns──▶ NativeMutableGraph  + _label_to_id / _id_to_label / lazy _node_attrs / _edge_attrs
+python/kerngraph/
+  ├── graphs.py         ──Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph, load, from_csv, from_json
+  ├── views.py          ──NodeView, EdgeView, AdjacencyView, NeighborDict, DegreeView, live attr proxies
+  ├── algorithms.py     ──NetworkX-compatible functional API (60+ functions & operators)
+  ├── generators.py     ──11 Rust-backed graph generators (with as_labelled & create_using)
+  ├── interop.py        ──EdgeList, GraphML, Pandas, Polars, PyArrow, SciPy Sparse bridges
+  ├── query.py          ──Immutable QueryBuilder, CompiledQuery, QueryResult (.to_pandas/.to_polars/.to_arrow)
+  ├── visualization.py  ──LayoutResult, sampling/LOD/community prep, interactive HTML5/Plotly/Matplotlib/DOT
+  ├── compat.py         ──Optional NetworkX from_networkx / to_networkx
+  ├── types.py          ──@runtime_checkable GraphProtocol
+  └── _kerngraph.pyi    ──PEP 561 type stubs for compiled Rust bindings
 ```
 
-1. **Zero-translation path (`IndexedGraph`, `CsrGraph`, `MmapGraph`)**: Python methods cast arguments with `int(...)` and forward straight to `self._native`.
-2. **Label-mapped path (`Graph`, `DiGraph`)**: `_LabelledGraph` maps arbitrary hashable Python node labels to contiguous `u32` IDs (`_free_ids` recycles IDs from deleted nodes). Algorithms execute completely inside Rust over integer `NodeId`s, and only the final result dictionary/list maps integer indices back to Python labels.
+1. **Zero-translation path (`IndexedGraph`, `CsrGraph`, `MmapGraph`)**: Python methods cast arguments with `int(...)` and forward straight to `self._native`. Passing `as_numpy=True` writes numeric vectors into a single `PyByteArray` viewed via `np.frombuffer`, bypassing $O(V)$ Python list/dict allocation.
+2. **Label-mapped path (`Graph`, `DiGraph`)**: `_LabelledGraph` maps arbitrary hashable Python node labels to contiguous `u32` IDs (`_free_ids` recycles IDs from deleted nodes). Scalar node attributes (`int`, `float`, `bool`, `str`) automatically sync to Rust `TypedPropertyStore` so `G.query()` works identically on labelled and indexed graphs. Algorithms execute completely inside Rust over integer `NodeId`s, and only the final result dictionary/list (or `(array, labels)` when `as_numpy=True`) maps back to Python labels.
 
 ## Memory Ownership and GIL-Free Execution
 
@@ -85,10 +90,10 @@ Operations that release the GIL via `py.detach`:
 
 | Subsystem | Operations Releasing the GIL (`py.detach`) |
 | :--- | :--- |
-| Construction & Compaction | `add_edges_from` (after edge extraction), `compact()`, `to_csr()`, `CsrGraph.from_edges`, `reverse_csr()` |
-| Algorithms | `bfs`, `dfs`, `shortest_path`, `dijkstra`, `bellman_ford`, `connected_components`, `weakly_connected_components`, `strongly_connected_components`, `pagerank` (seq & Rayon parallel), `degree_centrality`, `closeness_centrality`, `betweenness_centrality`, `minimum_spanning_tree`, `topological_sort`, `has_cycle`, `clustering_coefficients`, `average_clustering`, `bridges`, `articulation_points` |
+| Construction & Compaction | `add_edges_from`, `add_edges_from_arrays`, `compact()`, `to_csr()`, `CsrGraph.from_edges`, `CsrGraph.from_csr_arrays`, `reverse_csr()`, all 11 `gen_*` generators |
+| Algorithms & Operators | `bfs`, `dfs`, `shortest_path`, `dijkstra`, `bellman_ford`, `all_pairs_shortest_path`, `k_shortest_paths`, `all_simple_paths`, `diameter`/`radius`, `connected_components` (seq & parallel), `weakly_connected_components`, `strongly_connected_components`, `pagerank` (seq & Rayon parallel), `hits`, `eigenvector_centrality`, `katz_centrality`, `degree_centrality`, `closeness_centrality`, `harmonic_centrality`, `betweenness_centrality`, `edge_betweenness_centrality`, `louvain_communities`, `label_propagation_communities`, `max_flow`, `minimum_cut`, `bipartite_maximum_matching`, link prediction, `minimum_spanning_tree`, DAG tools, `greedy_color`, `condensation`, `core_number`, `triangles`, `clustering_coefficients`, `bridges`, `articulation_points`, `eulerian_circuit`, `compose`/`intersection`/`disjoint_union`/`complement` |
 | Query Engine | `execute_compiled` inside `execute_query` |
-| Persistence | `save`, `load_snapshot`, `MmapCsrGraph::open` |
+| Persistence & Text I/O | `save`, `load_snapshot`, `MmapCsrGraph::open`, `import_csv`, `import_json`, `import_edgelist`, `import_graphml`, `export_*` |
 | Visualization | `compute_layout`, `sample_graph`, `lod_select`, `aggregate_by_community` |
 
 ## Why Rust Instead of Pure Python?

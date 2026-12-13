@@ -91,7 +91,17 @@ stats = G.compact()
 
 When no properties are set, `TypedPropertyStore::memory_bytes()` returns **0 bytes**. A column vector is allocated only when its property key is first written.
 
-On Python `Graph` and `DiGraph`, Python-side `_node_attrs` and `_edge_attrs` dictionaries are likewise empty (`{}`) until an attribute is explicitly attached to a node or edge.
+On Python `Graph` and `DiGraph`, Python-side `_node_attrs` and `_edge_attrs` dictionaries are likewise empty (`{}`) until an attribute is explicitly attached to a node or edge. Scalar node attributes (`int`, `float`, `bool`, `str`) are synced automatically into `TypedPropertyStore` so declarative Rust queries work seamlessly on labelled graphs too.
+
+## Zero-Copy NumPy Output (`as_numpy=True`)
+
+In Python, boxing $V$ floating-point or integer scores into a `dict[node, float]` or `list[float]` across the PyO3 FFI boundary can take longer than the Rust computation itself on large graphs.
+
+To eliminate that FFI boxing bottleneck, scoring methods (`pagerank`, `hits`, `degree_centrality`, `closeness_centrality`, `betweenness_centrality`, `eigenvector_centrality`, `katz_centrality`, `harmonic_centrality`, `clustering_coefficients`, `triangles`, `core_number`) accept `as_numpy=True`:
+
+1. Rust writes the dense numeric result vector directly into a single writable `PyByteArray` (`slice_to_py_bytearray`, single raw `memcpy` on little-endian CPUs).
+2. Python wraps that buffer in-place via `np.frombuffer(raw, dtype=...)` — returning a writable `numpy.ndarray` with zero per-element Python object allocation.
+3. On labelled `Graph` / `DiGraph`, `as_numpy=True` returns `(array, labels)` (or `{'scores': array, 'nodes': labels, ...}` for `pagerank`).
 
 ## Optional Edge Weights
 

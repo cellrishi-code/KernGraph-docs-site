@@ -67,25 +67,35 @@ loaded_csr = kg.load("net_csr.kg")
 assert isinstance(loaded_csr, kg.CsrGraph)
 ```
 
-### `label_policy` Options
+### `label_policy` Options & Attribute Persistence (`__kg_meta_v2__`)
 
-- `"strict"` (default): Serializes `_id_to_label` as JSON UTF-8. Non-JSON-serializable custom Python node objects raise `TypeError` on `save()`. On `load()`, labels are restored into `Graph`, `DiGraph`, or labelled `CsrGraph`.
-- `"omit"`: Omits Python node labels from the `.kg` file (or ignores stored labels on `load()`). Topology and `TypedPropertyStore` are still saved/loaded, restoring an `IndexedGraph` (for mutable snapshots) or unlabelled `CsrGraph`.
+- `"strict"` (default): Serializes `_id_to_label` (including tuples via `__kg_tuple__` encoding) and—when present—the `__kg_meta_v2__` envelope containing `graph_attrs` (`G.graph`), `node_attrs`, and `edge_attrs` as JSON UTF-8. Non-JSON-serializable custom Python objects raise `TypeError` on `save()`. On `load()`, labels and all graph/node/edge attributes are restored into `Graph`, `DiGraph`, or labelled `CsrGraph`.
+- `"omit"`: Omits Python node labels and Python attribute dicts from the `.kg` file (or ignores stored labels on `load()`). Topology and `TypedPropertyStore` are still saved/loaded, restoring an `IndexedGraph` (for mutable snapshots) or unlabelled `CsrGraph`.
 
-::: warning Python `_node_attrs` and `_edge_attrs`
-Python-only attribute dictionaries attached via `G.add_node("a", color="red")` or `G.set_edge_attrs(...)` on `Graph` / `DiGraph` are **not** serialized into `.kg` snapshots. Use `IndexedGraph.set_node_property(...)` (`TypedPropertyStore`) and edge `weight` for persisted attributes.
-:::
+```python
+g = kg.DiGraph(project="kerngraph")
+g.add_node((0, 0), kind="origin")
+g.add_edge((0, 0), (0, 1), weight=2.5, label="step")
+g.save("labelled.kg")
+
+restored = kg.load("labelled.kg")
+assert restored.graph["project"] == "kerngraph"
+assert restored.nodes[(0, 0)]["kind"] == "origin"
+assert restored.edges[(0, 0), (0, 1)]["label"] == "step"
+```
 
 ## Memory-Mapped Loading (`mmap=True`)
 
 Pass `mmap=True` to `kg.load()` to map a `.kg` file read-only using `memmap2::Mmap`:
 
 ```python
-mm = kg.load("net_csr.kg", mmap=True, verify_checksum=True)
+mm = kg.load("labelled.kg", mmap=True, verify_checksum=True)
 assert isinstance(mm, kg.MmapGraph)
 print("Mapped file bytes:", mm.mapped_bytes)
 print("Zero-copy aligned:", mm.is_zero_copy_aligned)
+print("Stored labels:", mm.labels)
 print("Components:", len(mm.connected_components()))
+g_copy = mm.to_labelled()  # Materialize back into Graph / DiGraph
 ```
 
 How `MmapCsrGraph` works:
@@ -93,12 +103,13 @@ How `MmapCsrGraph` works:
 - When `verify_checksum=True` (default), verifies the full payload CRC32 before returning; pass `verify_checksum=False` for faster opening of trusted files.
 - On little-endian CPUs, if the base mapped pointer plus `offsets_start` / `dests_start` / `weights_start` satisfies Rust alignment (`is_zero_copy_aligned == True`), `out_neighbors_slice` casts mapped bytes directly to `&[NodeId]` and `&[f64]` with zero heap copy of edge topology (`edge_topology_bytes == 0` in `memory_report()`).
 
-### Explicit Mmap Limitations
+### Explicit Mmap Capabilities & Limitations
 
 1. **Read-only**: `MmapGraph` implements `_IndexedAlgorithmsMixin` (analytics, queries, layouts) and has no mutation methods.
-2. **Not out-of-core execution**: Memory mapping keeps the static CSR topology in OS virtual memory pages rather than Rust heap `Vec`s, **but graph algorithms still allocate working arrays (`distances`, `parents`, `visited`, `scores`) in RAM**. A 100M-node BFS or PageRank still requires RAM proportional to $V$ for algorithm state.
-3. **No Python labels or typed property decoding**: `MmapGraph` operates on integer node IDs `0..node_capacity()` and reports `node_attributes_bytes: 0`. (Directed `MmapGraph` allocates a `Vec<u32>` of size $4V$ for `in_degrees`.)
-4. **External modification precondition**: Modifying or truncating a `.kg` file on disk while it is mapped by `MmapGraph` violates standard OS `mmap` safety assumptions.
+2. **Label decoding & materialization**: When a `.kg` file includes `labels_blob`, `MmapGraph` exposes `.labels` and `.to_labelled()` to materialize a mutable `Graph` or `DiGraph`.
+3. **Not out-of-core execution**: Memory mapping keeps the static CSR topology in OS virtual memory pages rather than Rust heap `Vec`s, **but graph algorithms still allocate working arrays (`distances`, `parents`, `visited`, `scores`) in RAM**. A 100M-node BFS or PageRank still requires RAM proportional to $V$ for algorithm state.
+4. **No `TypedPropertyStore` decoding in mmap**: `MmapGraph` operates on integer node IDs `0..node_capacity()` and reports `node_attributes_bytes: 0`. (Directed `MmapGraph` allocates a `Vec<u32>` of size $4V$ for `in_degrees`.)
+5. **External modification precondition**: Modifying or truncating a `.kg` file on disk while it is mapped by `MmapGraph` violates standard OS `mmap` safety assumptions.
 
 ## Atomic Transactions and Write-Ahead Logging (WAL)
 
@@ -120,15 +131,17 @@ except RuntimeError:
 
 assert not g.has_node("c")  # Graph is untouched
 
-# Committed with WAL frame
+# Committed with WAL frame and node/edge attributes
 with g.transaction(wal_path="graph.wal") as tx:
-    tx.add_edge("b", "c")
+    tx.add_node("b", role="relay")
+    tx.add_edge("b", "c", weight=2.5, kind="fiber")
     tx.add_edge("c", "d")
+    tx.set_node_attrs("c", role="leaf")
 ```
 
 ### How Commit and Recovery Work
 
-1. **Staged snapshot validation**: `GraphTransaction::commit` clones the Rust `MutableGraph`, applies all queued `GraphOp`s (`AddNode`, `AddEdge`, `RemoveEdge`, `RemoveNode`, `SetNodeProperty`) to the clone, and aborts without touching the live graph if any operation fails (e.g., removing a non-existent edge). On labelled `Graph` / `DiGraph`, Python's `_label_to_id` / `_id_to_label` tables are updated **only after** Rust commit succeeds.
+1. **Staged snapshot validation & attribute sync**: `GraphTransaction::commit` clones the Rust `MutableGraph`, applies all queued `GraphOp`s (`AddNode`, `AddEdge`, `RemoveEdge`, `RemoveNode`, `SetNodeProperty`) to the clone, and aborts without touching the live graph if any operation fails (e.g., removing a non-existent edge). On labelled `Graph` / `DiGraph`, Python's `_label_to_id`, `_id_to_label`, `_node_attrs`, and `_edge_attrs` tables (including cleanup for `remove_node` and `remove_edge`) are updated **only after** the Rust commit succeeds.
 2. **WAL frame format (`KGWL`)**: If `wal_path` is provided, `commit()` appends a binary frame before replacing `*self.graph = staged`:
    - `4 B`: magic `"KGWL"`
    - `4 B`: payload length (`u32` LE)
@@ -142,3 +155,12 @@ with g.transaction(wal_path="graph.wal") as tx:
 - **Single-process scope**: `GraphTransaction` and WAL provide **single-process atomic in-memory commits and crash-safe WAL frame replay**. KernGraph is **not** a multi-process ACID database—there is no cross-process locking, MVCC isolation, or concurrent multi-writer coordination.
 - **Full graph clone on commit**: Because `commit()` validates operations against `self.graph.clone()`, each non-empty commit temporarily requires memory for a second copy of the `MutableGraph`.
 - **Labelled WAL replay**: `replay_wal` is exposed on `IndexedGraph` (operating on integer `NodeId`s recorded in the WAL); `Graph` / `DiGraph` Python label tables are not persisted inside WAL frames.
+
+## Text & Exchange Formats (GraphML, EdgeList, CSV, JSON)
+
+Beyond binary `.kg` snapshots, KernGraph provides native Rust and attribute-aware Python readers/writers:
+
+- **GraphML**: `kg.write_graphml(G, path)` / `kg.read_graphml(path, nodetype=None)` — uses a fast Rust path when no extra attributes are present and preserves typed `int`/`long`/`float`/`double`/`boolean`/`string` node and edge attributes automatically.
+- **EdgeList**: `kg.write_edgelist(G, path, data=True)` / `kg.read_edgelist(path, directed=False, nodetype=None, as_labelled=True)` — whitespace-delimited `u v [weight]` files skipping `#` comments.
+- **CSV**: `G.to_csv(path, header=True)` / `kg.from_csv(path, directed=False, has_header=True, as_labelled=None)` — fast Rust integer ingestion with automatic labelled string fallback.
+- **JSON**: `G.to_json(path)` / `kg.from_json(path)` — numeric CSR fast path or node-link JSON preserving `directed`, `graph` metadata, tuple labels, `node_attrs`, and `edge_attrs`.

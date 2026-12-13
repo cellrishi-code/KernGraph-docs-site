@@ -16,8 +16,10 @@ Two vertices $u$ and $v$ belong to the same connected component if there is an u
 
 ### 3. How It Works Internally
 
-- On **undirected graphs**: Iterates over all active nodes `0..node_capacity()`. Whenever an unvisited node is found (`ws.visited.test_and_set(start_idx)`), it runs BFS using a reusable `ComponentWorkspace` (`CompactBitset` + `Vec<NodeId>` queue) to collect the entire component.
+- On **undirected graphs**: Iterates over all active nodes `0..node_capacity()`. When `parallel=False`, runs BFS using a reusable `ComponentWorkspace`. When `parallel=True` (with optional `workers=N`), executes lock-free Rayon Union-Find / parallel component grouping across threads.
 - On **directed graphs**: Calls `weakly_connected_components(graph)`.
+
+You can also call `kg.number_connected_components(G)` when you only need the component count.
 
 ### 4. Time Complexity
 
@@ -34,7 +36,8 @@ import kerngraph as kg
 
 G = kg.Graph()
 G.add_edges_from([("a", "b"), ("b", "c"), ("x", "y")])
-print(G.connected_components())
+print(G.connected_components(parallel=True))
+print("Count:", kg.number_connected_components(G))
 ```
 
 ### 7. Expected Output

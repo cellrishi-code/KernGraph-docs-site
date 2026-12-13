@@ -96,7 +96,7 @@ Rust runs a local BFS centered on `focus_node` up to `max_nodes` and `max_edges`
 | `backend` | Requirement | Output |
 | :--- | :--- | :--- |
 | `"auto"` (default) | None (uses `plotly` if `interactive=True` and installed; `matplotlib` if `interactive=False` and installed; otherwise falls back to `"html"`) | Automatically picks best available renderer; `.html` `output_path` always selects `"html"`. |
-| `"html"` | None (built-in) | Self-contained interactive HTML5 `<canvas>` explorer with pan/zoom and HUD metadata showing rendered vs. original counts and `is_approximate`. |
+| `"html"` | None (built-in) | Self-contained interactive HTML5 `<canvas>` explorer (**KernGraph Explorer**) with pan/zoom, live node label search (`#search`), hover tooltips (`#tooltip` with weight/degree and neighbor count), click/hover neighborhood focus highlighting, directed arrowheads, and Reset button. |
 | `"plotly"` | `pip install "kerngraph[viz]"` (`plotly>=5.0`) | Returns `plotly.graph_objects.Figure` using WebGL `Scattergl` traces; optionally writes HTML if `output_path` is given. |
 | `"matplotlib"` | `pip install "kerngraph[matplotlib]"` (`matplotlib>=3.7`) | Returns `(fig)` Matplotlib `Figure` using `LineCollection` + `scatter`; optionally saves image if `output_path` is given. |
 | `"graphviz"` | None (returns DOT text; requires external Graphviz to render SVG/PNG) | Returns Graphviz DOT string (`graph KernGraph { ... }` or `digraph KernGraph { ... }`). |

@@ -1,91 +1,52 @@
-# Spanning Trees, DAGs & Structure
+# Spanning Trees, DAGs, Coloring &amp; Structure
 
-KernGraph implements minimum spanning trees/forests (`minimum_spanning_tree`), DAG ordering and cycle detection (`topological_sort`, `has_cycle`), clustering coefficients (`clustering_coefficients`, `average_clustering`), and Tarjan bridge/cut-vertex detection (`bridges`, `articulation_points`).
+KernGraph implements spanning trees (`minimum_spanning_tree`), comprehensive DAG analysis (`topological_sort`, `lexicographical_topological_sort`, `is_directed_acyclic_graph`, `ancestors`, `descendants`, `transitive_reduction`, `dag_longest_path`, `condensation`), graph coloring (`greedy_color`), *k*-core decomposition (`core_number`), triangle &amp; clustering metrics (`triangles`, `total_triangles`, `transitivity`, `density`, `clustering_coefficients`, `average_clustering`), bipartiteness (`is_bipartite`), trees/forests (`is_tree`, `is_forest`), Eulerian analysis (`is_eulerian`, `has_eulerian_path`, `eulerian_circuit`), bridges/articulation points, and induced subgraphs (`subgraph`, `ego_graph`).
 
 ## Minimum Spanning Tree / Forest (`minimum_spanning_tree`)
 
 <ComplexityBadge time="O(E log E)" space="O(V + E)" graphTypes="Undirected only (Graph, IndexedGraph, CsrGraph, MmapGraph)" />
 
-### 1. What It Does
+Computes a Minimum Spanning Tree (or Minimum Spanning Forest if disconnected) using either Kruskal's (`algorithm="kruskal"`, default) or Prim's (`algorithm="prim"`) algorithm.
 
-Computes a Minimum Spanning Tree (or Minimum Spanning Forest if the undirected graph is disconnected) using either Kruskal's (`algorithm="kruskal"`, default) or Prim's (`algorithm="prim"`) algorithm.
-
-### 2. Conceptual Explanation
-
-Given an undirected weighted graph, an MSF selects an acyclic subset of edges touching all components with minimum total edge weight.
-
-### 3. How It Works Internally
-
-- **Kruskal (`kruskal_mst`)**: Collects unique undirected edges `(u, v, w)` with `u < v`, sorts by `(w, u, v)` (`f64::total_cmp`), and merges components using Union-Find with path halving and union by rank.
-- **Prim (`prim_mst`)**: Loops over unvisited component roots, growing each tree greedily via a binary min-heap (`PrimEdge`) ordered by `(weight, to, from)`.
-- Raises `ValueError` (`GraphError::RequiresUndirected`) if called on a directed graph.
-
-### 4. Time & Space Complexity
-
-- **Time**: $O(E \log E)$ for Kruskal; $O((V + E) \log V)$ for Prim.
-- **Space**: $O(V + E)$.
-
-### 5. Python Example & Output
+- `G.minimum_spanning_tree(algorithm="kruskal")` returns `{'edges': [(u, v, w), ...], 'total_weight': float}`.
+- `kg.minimum_spanning_tree(G, algorithm="kruskal")` returns a new `Graph` (or `IndexedGraph`) containing the MST edges.
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([("a", "b", 1.0), ("b", "c", 2.0), ("a", "c", 10.0), ("c", "d", 3.0)])
-
-mst_k = G.minimum_spanning_tree(algorithm="kruskal")
-mst_p = G.minimum_spanning_tree(algorithm="prim")
-print("Kruskal:", mst_k)
-print("Prim weight:", mst_p["total_weight"])
+G = kg.Graph([("a", "b", 1.0), ("b", "c", 2.0), ("a", "c", 10.0), ("c", "d", 3.0)])
+mst_dict = G.minimum_spanning_tree(algorithm="kruskal")
+mst_graph = kg.minimum_spanning_tree(G, algorithm="prim")
+print("Total weight:", mst_dict["total_weight"], "MST edges:", mst_graph.num_edges)
 ```
-
-```text
-Kruskal: {'edges': [('a', 'b', 1.0), ('b', 'c', 2.0), ('c', 'd', 3.0)], 'total_weight': 6.0}
-Prim weight: 6.0
-```
-
-### 6. Applications & Limitations
-
-Network cabling/backbone design, hierarchical clustering. Undirected graphs only; self-loops are excluded.
 
 ---
 
-## Topological Sort (`topological_sort`)
+## DAG Algorithms &amp; SCC Condensation
 
-<ComplexityBadge time="O(V + E)" space="O(V)" graphTypes="Directed only (DiGraph, IndexedGraph(directed=True), CsrGraph, MmapGraph)" />
+<ComplexityBadge time="O(V + E) (most DAG ops) / O(V · (V + E)) transitive reduction" space="O(V) / O(V²)" graphTypes="Directed only (DiGraph, IndexedGraph(directed=True), CsrGraph, MmapGraph)" />
 
-### 1. What It Does
-
-Returns a linear ordering of vertices in a Directed Acyclic Graph (DAG) such that for every directed edge $u \to v$, $u$ appears before $v$. Raises `ValueError` if the graph is undirected or contains a cycle.
-
-### 2. Conceptual & Internal Implementation
-
-Implements **Kahn's algorithm** (`crates/kerngraph-core/src/algorithms/dag.rs`):
-
-1. Validates `graph.is_directed()`.
-2. Initializes `in_deg[u] = graph.in_degree(u)` and enqueues all active nodes with `in_deg == 0` into a `VecDeque`.
-3. Pops `u`, appends to `order`, decrements `in_deg[v]` for each outgoing neighbor `v`, and enqueues `v` when `in_deg[v]` hits `0`.
-4. If `order.len() != active_nodes`, returns `Err(GraphError::CycleDetected)`.
-
-### 3. Time & Space Complexity
-
-- **Time**: $O(V + E)$.
-- **Space**: $O(V)$.
-
-### 4. Python Example & Output
+| Function / Method | Description |
+| :--- | :--- |
+| `kg.is_directed_acyclic_graph(G)` | Returns `True` iff `G.directed` and `not G.has_cycle()`. |
+| `kg.topological_sort(G)` / `G.topological_sort()` | Kahn's topological ordering ($O(V + E)$). Raises `ValueError` if undirected or cyclic. |
+| `kg.lexicographical_topological_sort(G)` | Kahn's ordering backed by a min-heap over `NodeId` for deterministic tie-breaking. |
+| `kg.ancestors(G, node)` / `G.dag_ancestors(node)` | Set of all nodes that can reach `node` (excluding `node`). |
+| `kg.descendants(G, node)` / `G.dag_descendants(node)` | Set of all nodes reachable from `node` (excluding `node`). |
+| `kg.transitive_reduction(G)` / `G.dag_transitive_reduction()` | Minimal-edge DAG preserving reachability. |
+| `kg.dag_longest_path(G)` / `G.dag_longest_path()` | Weighted longest path in a DAG (`list` via `kg.`, `{"length", "path"}` via method). |
+| `kg.condensation(G)` / `G.condensation()` | Collapses strongly connected components into a condensation DAG (`_condensation_mapping` records node-to-SCC IDs). |
 
 ```python
 import kerngraph as kg
 
-D = kg.DiGraph()
-D.add_edges_from([("fetch", "parse"), ("parse", "index"), ("fetch", "validate")])
-print(D.topological_sort())
-# ['fetch', 'parse', 'validate', 'index']
+D = kg.DiGraph([("fetch", "parse", 2.0), ("parse", "index", 3.0), ("fetch", "index", 1.0)])
+print("Is DAG:", kg.is_directed_acyclic_graph(D))
+print("Lex topo:", kg.lexicographical_topological_sort(D))
+print("Ancestors of index:", kg.ancestors(D, "index"))
+print("Longest path:", D.dag_longest_path())
+print("Transitive reduction edges:", kg.transitive_reduction(D).edges())
 ```
-
-### 5. Applications & Limitations
-
-Build/task scheduling, pipeline execution ordering, package dependency resolution. Requires a directed graph without cycles.
 
 ---
 
@@ -93,102 +54,80 @@ Build/task scheduling, pipeline execution ordering, package dependency resolutio
 
 <ComplexityBadge time="O(V + E)" space="O(V)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-### 1. What It Does
+Returns `True` if the graph contains at least one cycle (including self-loops): runs `topological_sort(graph).is_err()` on directed graphs and iterative parent-tracking DFS on undirected graphs.
 
-Returns `True` if the graph contains at least one cycle (including self-loops), or `False` otherwise.
+---
 
-### 2. How It Works Internally
+## Greedy Graph Coloring (`greedy_color`)
 
-- **Directed graphs**: Runs `topological_sort(graph).is_err()` (a directed graph has a cycle iff Kahn's algorithm cannot order all active vertices).
-- **Undirected graphs**: Runs iterative DFS tracking `(node, parent)` pairs; returns `true` immediately if a self-loop `v == u` or a visited neighbor `v != parent` is encountered.
+<ComplexityBadge time="O(V + E)" space="O(V + E)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-### 3. Python Example & Output
+Colors vertices using strategies `"largest_first"` (default), `"smallest_last"`, or `"sequential"` (`"random_sequential"`), returning `dict[node, int]` of 0-based color indices.
 
 ```python
 import kerngraph as kg
 
-D = kg.DiGraph()
-D.add_edges_from([("a", "b"), ("b", "c"), ("c", "a")])
-print("Directed cycle:", D.has_cycle())  # True
+C5 = kg.cycle_graph(5)
+colors = kg.greedy_color(C5, strategy="largest_first")
+print("Colors used:", len(set(colors.values())), colors)
 ```
 
 ---
 
-## Clustering Coefficients (`clustering_coefficients`, `average_clustering`)
+## Triangles, Clustering, Transitivity, Density &amp; *k*-Core
 
-<ComplexityBadge time="O(∑ deg(u)²)" space="O(V)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
+<ComplexityBadge time="O(∑ deg(u)²) triangles &amp; clustering / O(V + E) core_number" space="O(V)" parallel="Rayon clustering_coefficients(parallel=True)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-### 1. What It Does
-
-- `clustering_coefficients()`: Computes local clustering coefficient $C(u)$ for every node (`0.0` if deduplicated out-degree $k < 2$).
-- `average_clustering()`: Returns $\frac{1}{N} \sum_u C(u)$ across all active nodes.
-
-### 2. Conceptual & Internal Implementation
-
-For each active node $u$, `local_clustering_coefficients` collects deduplicated out-neighbors (excluding self-loops), marks them in a reusable timestamp array `mark[v] = u_idx` (avoiding clearing a bitset on every node), and counts neighbor-to-neighbor links `(v, w)` where `mark[w] == u_idx`:
-
-$$
-C(u) = \frac{\text{links}}{k(k - 1)}
-$$
-
-For undirected graphs, each triangle edge $\{v, w\}$ is visited once from $v$ and once from $w$, so $\text{links} = 2 \cdot \text{triangles}(u)$, yielding $\frac{2 \cdot \text{triangles}(u)}{k(k - 1)}$.
-
-### 3. Time & Space Complexity
-
-- **Time**: $O(\sum_u k_u \log k_u + \sum_{(u,v)} k_u)$ — bounded by $O(\sum_u \text{deg}(u)^2)$ in the worst case.
-- **Space**: $O(V)$ for `coeffs`, `mark`, and scratch neighbor buffer.
-
-### 4. Python Example & Output
+- `kg.triangles(G)` / `G.triangles(as_numpy=False)`: Per-node triangle counts (undirected).
+- `G.total_triangles()`: Total unique triangles (`sum(triangles) / 3`).
+- `kg.transitivity(G)`: Global transitivity $3 \times \text{triangles} / \text{triads}$.
+- `kg.density(G)`: $2m / (n(n - 1))$ for undirected, $m / (n(n - 1))$ for directed.
+- `kg.clustering(G, parallel=False, workers=None)` / `G.clustering_coefficients(parallel=..., as_numpy=...)`: Local clustering coefficients $C(u)$.
+- `kg.average_clustering(G)`: Mean local clustering across active nodes.
+- `kg.core_number(G)` / `G.core_number(as_numpy=False)`: **Batagelj-Zaversnik $O(V + E)$** bucket-queue *k*-core decomposition.
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([(0, 1), (1, 2), (0, 2), (2, 3)])
-print("Local:", G.clustering_coefficients())
-print("Average:", round(G.average_clustering(), 4))
-```
-
-```text
-Local: {0: 1.0, 1: 1.0, 2: 0.3333333333333333, 3: 0.0}
-Average: 0.5833
+G = kg.Graph([(0, 1), (1, 2), (0, 2), (2, 3)])
+print("Triangles:", kg.triangles(G), "Total:", G.total_triangles())
+print("Transitivity:", round(kg.transitivity(G), 3), "Density:", round(kg.density(G), 3))
+print("k-core:", kg.core_number(G))
+print("Clustering:", kg.clustering(G, parallel=True))
 ```
 
 ---
 
-## Bridges & Articulation Points (`bridges`, `articulation_points`)
+## Trees, Forests, Bipartiteness &amp; Eulerian Circuits
 
-<ComplexityBadge time="O(V + E)" space="O(V) (CsrGraph) / O(V + E) (tombstoned MutableGraph)" graphTypes="Undirected only (Graph, IndexedGraph, CsrGraph, MmapGraph)" />
+<ComplexityBadge time="O(V + E)" space="O(V + E)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-### 1. What They Do
-
-- `bridges()`: Returns all edges $(u, v)$ whose removal increases the number of connected components.
-- `articulation_points()`: Returns all vertices whose removal increases the number of connected components.
-
-### 2. Conceptual & Internal Implementation
-
-Both call `tarjan_undirected` (`crates/kerngraph-core/src/algorithms/structure.rs`), an **iterative** Tarjan DFS tracking discovery times `disc[u]` and low-link values `low[u]`:
-
-- Edge $(p, u)$ is a **bridge** iff `low[u] > disc[p]` (canonicalized as `(min(p, u), max(p, u))`).
-- Non-root vertex `p` is an **articulation point** iff it has a tree child `u` with `low[u] >= disc[p]`; a DFS root is an articulation point iff `root_children[u] > 1`.
-- Uses `out_neighbors_slice` zero-copy on `CsrGraph` / `MmapGraph` / compacted `MutableGraph`.
-
-### 3. Python Example & Output
+- `kg.is_tree(G)` / `kg.is_forest(G)`: Checks $m + 1 = n$ (connected) or $m + c = n$ over weak components.
+- `kg.is_bipartite(G)` / `G.is_bipartite()`: BFS 2-coloring (`bool` via `kg.is_bipartite(G)`, color dict/list or `None` via `G.is_bipartite()`).
+- `kg.is_eulerian(G)` / `kg.has_eulerian_path(G)` / `kg.eulerian_circuit(G, source=None)`: Eulerian degree &amp; connectivity checks plus **Hierholzer's algorithm** returning the circuit as edge tuples.
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([(0, 1), (1, 2), (0, 2), (2, 3)])
-print("Bridges:", G.bridges())
-print("Articulation points:", G.articulation_points())
+C4 = kg.cycle_graph(4)
+print("Is tree:", kg.is_tree(C4), "Is bipartite:", kg.is_bipartite(C4))
+print("Is Eulerian:", kg.is_eulerian(C4), "Circuit:", kg.eulerian_circuit(C4, source=0))
 ```
 
-```text
-Bridges: [(2, 3)]
-Articulation points: [2]
+---
+
+## Bridges, Articulation Points &amp; Induced Subgraphs
+
+<ComplexityBadge time="O(V + E)" space="O(V)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
+
+- `kg.bridges(G)` &amp; `kg.articulation_points(G)`: Iterative Tarjan DFS on undirected graphs.
+- `kg.subgraph(G, nodes)` &amp; `kg.ego_graph(G, center, radius=1)`: Extract an induced `CsrGraph` over `nodes` or the `radius`-hop neighborhood around `center` (preserving label mappings on `Graph`/`DiGraph`).
+
+```python
+import kerngraph as kg
+
+G = kg.Graph([(0, 1), (1, 2), (0, 2), (2, 3), (3, 4)])
+print("Bridges:", kg.bridges(G), "Cut vertices:", kg.articulation_points(G))
+ego = kg.ego_graph(G, 2, radius=1)
+print("Ego nodes:", ego.num_nodes, "Ego edges:", ego.num_edges)
 ```
-
-### 4. Practical Applications & Limitations
-
-Single-point-of-failure analysis in communication/power/transport networks. Supported only on undirected graphs (`ValueError` on `DiGraph`).

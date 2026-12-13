@@ -1,6 +1,6 @@
-# Centrality & PageRank
+# Centrality &amp; Link Analysis
 
-KernGraph implements PageRank, degree centrality, closeness centrality, and Brandes betweenness centrality in `crates/kerngraph-core/src/algorithms/centrality.rs`, with Rayon multicore parallelism available for PageRank, closeness, and betweenness.
+KernGraph implements PageRank, HITS (Hubs &amp; Authorities), Eigenvector centrality, Katz centrality, Degree centrality, Closeness centrality, Harmonic centrality, Brandes node Betweenness centrality, and Brandes Edge Betweenness centrality in `crates/kerngraph-core/src/algorithms/centrality.rs`, with Rayon multicore parallelism and zero-copy `as_numpy=True` support.
 
 ## PageRank (`pagerank`)
 
@@ -8,70 +8,89 @@ KernGraph implements PageRank, degree centrality, closeness centrality, and Bran
 
 ### 1. What It Does
 
-Computes stationary random-walk importance scores over active vertices using damping factor `alpha` (default `0.85`), maximum iterations `max_iter` (default `100`), and L1 convergence tolerance `tol` (default `1e-6`).
+Computes stationary random-walk importance scores over active vertices using damping factor `alpha` (default `0.85`), maximum iterations `max_iter` (default `100`), L1 convergence tolerance `tol` (default `1e-6`), optional **edge weighting** (`weighted=True` / `weight="weight"`), and optional **personalization** vector/dict (`personalization=...`).
 
 ### 2. Conceptual Explanation
 
-At each power-iteration step $t+1$, a random surfer jumps uniformly to any active node with probability $1 - \alpha$, redistributes dangling-node mass (nodes with out-degree $0$), and follows outgoing edges with probability $\alpha$:
+At each power-iteration step $t+1$, a random surfer restarts according to the personalization distribution $p(v)$ (uniform $1/N$ by default) with probability $1 - \alpha$, redistributes dangling-node mass (nodes with out-degree $0$), and follows outgoing edges with probability $\alpha$:
 
 $$
-R_{t+1}(v) = \frac{1 - \alpha}{N} + \frac{\alpha}{N} \sum_{u : d^+(u) = 0} R_t(u) + \alpha \sum_{u \to v} \frac{R_t(u)}{d^+(u)}
+R_{t+1}(v) = (1 - \alpha) p(v) + \alpha p(v) \sum_{u : d^+(u) = 0} R_t(u) + \alpha \sum_{u \to v} \frac{w_{uv}}{\sum_{z} w_{uz}} R_t(u)
 $$
 
 Iteration stops when $\sum_v |R_{t+1}(v) - R_t(v)| < N \cdot \text{tol}$ or `max_iter` iterations are reached.
 
 ### 3. How It Works Internally
 
-KernGraph provides two distinct execution strategies controlled by `parallel: bool`:
-
-- **Sequential (`parallel=False`, push-based)**: Uses `CentralityWorkspace` (`current`, `next`), iterating active nodes and pushing `alpha * current[u] / out_deg[u]` into `next[v]`.
-- **Parallel (`parallel=True, workers=None | int`, pull-based lock-free)**: Constructs a compact reverse CSR (`in_offsets`, `in_sources`) once, then uses Rayon (`par_iter_mut()`) so each thread computes `next[v]` exclusively from `in_sources[in_offsets[v]..in_offsets[v + 1]]`. Because every thread writes only to its own `next[v]` slot, **zero atomics or locks are required**. If `workers` is specified, a scoped `rayon::ThreadPoolBuilder` is constructed.
+- **Sequential (`parallel=False`, push-based)**: Uses `CentralityWorkspace` (`current`, `next`), iterating active nodes and pushing into `next[v]`.
+- **Parallel (`parallel=True, workers=None | int`, pull-based lock-free)**: Constructs a compact reverse CSR (`in_offsets`, `in_sources`, and optional `in_weights`) once, then uses Rayon (`par_iter_mut()`) so each thread writes exclusively to its own `next[v]` slot with **zero atomics or locks**.
+- **Zero-Copy NumPy (`as_numpy=True`)**: Writes `scores` into a single `PyByteArray` and wraps it via `np.frombuffer`, returning a writable `np.ndarray` (plus `'nodes'` label list on labelled `Graph`/`DiGraph`).
 
 ::: tip When to use `parallel=True`
 Because `pagerank_parallel` builds a reverse CSR (`in_offsets`, `in_sources`) and initializes a Rayon thread pool, small/medium graphs (e.g., 50k nodes, 50 iterations) can be faster with `parallel=False`. Use `parallel=True` on larger graphs or high iteration counts where parallel compute dominates reverse-CSR setup.
 :::
 
-### 4. Time Complexity
-
-- Sequential: $O(k \cdot (V + E))$ for $k$ iterations.
-- Parallel: $O(V + E)$ reverse-CSR setup + $O(k \cdot (V + E) / P)$ across $P$ workers.
-
-### 5. Space Complexity
-
-- Sequential: $O(V)$ (`current`, `next`, `out_deg`, `active_nodes`).
-- Parallel: $O(V + E)$ due to the temporary reverse CSR (`in_offsets`, `in_sources`).
-
-### 6. Python Example
+### 4. Python Example &amp; Output
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([("hub", "a"), ("hub", "b"), ("hub", "c"), ("hub", "d")])
+G = kg.Graph([("hub", "a", 2.0), ("hub", "b", 1.0), ("hub", "c", 1.0), ("hub", "d", 1.0)])
 
-scores = G.pagerank(alpha=0.85, max_iter=100, tol=1e-6)
-print("hub:", round(scores["hub"], 4), "leaf:", round(scores["a"], 4))
+# Standard dict output
+scores = kg.pagerank(G, alpha=0.85, personalization={"hub": 1.0}, weight="weight")
+print("Personalized hub score:", round(scores["hub"], 4))
 
-# IndexedGraph / CsrGraph returns scores + metadata dict
-C = G.to_csr()
-res = C.pagerank(alpha=0.85, max_iter=100, tol=1e-6, parallel=True, workers=2)
-print("Converged:", res["converged"], "Iters:", res["iterations"])
+# Zero-copy writable NumPy ndarray output (works on both labelled and indexed graphs)
+pr_np = G.pagerank(parallel=True, workers=2, as_numpy=True)
+print("Shape:", pr_np["scores"].shape, "Writeable:", pr_np["scores"].flags.writeable)
 ```
 
-### 7. Expected Output
+---
 
-```text
-hub: 0.4757 leaf: 0.1311
-Converged: True Iters: 77
+## HITS Hubs &amp; Authorities (`hits`)
+
+<ComplexityBadge time="O(k · (V + E))" space="O(V + E)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
+
+### 1. What It Does
+
+Computes Kleinberg's **Hubs and Authorities (HITS)** scores via power iteration (`max_iter=100`, `tol=1e-8`, `normalized=True`).
+
+- `kg.hits(G, ...)` returns `(hubs_dict, authorities_dict)`.
+- `G.hits(..., as_numpy=True)` on `IndexedGraph`/`CsrGraph`/`MmapGraph` returns `{"hubs": ndarray, "authorities": ndarray, "iterations": int, "converged": bool}`.
+
+### 2. Python Example &amp; Output
+
+```python
+import kerngraph as kg
+
+K = kg.karate_club_graph()
+hubs, auth = kg.hits(K)
+top = max(hubs, key=hubs.get)
+print(f"Top hub node: {top}, hub={hubs[top]:.4f}, auth={auth[top]:.4f}")
 ```
 
-### 8. Practical Applications
+---
 
-- Ranking node importance in citation networks, web/link graphs, and dependency graphs.
+## Eigenvector Centrality (`eigenvector_centrality`) &amp; Katz Centrality (`katz_centrality`)
 
-### 9. Limitations
+<ComplexityBadge time="O(k · (V + E))" space="O(V)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-- Current `pagerank` implementation computes unweighted PageRank (edge weights are not used to weight transition probabilities).
+### 1. What They Do
+
+- `kg.eigenvector_centrality(G, max_iter=100, tol=1e-6, weight=None)`: L2-normalized power iteration ($x_{t+1} = (I + A)x_t / \| \cdot \|_2$). Raises `ValueError` if it fails to converge within `max_iter`.
+- `kg.katz_centrality(G, alpha=0.1, beta=1.0, max_iter=1000, tol=1e-6, normalized=True, weight=None)`: Computes attenuated walk centrality $x_{t+1}[v] = \alpha \sum_{u \to v} w_{uv} x_t[u] + \beta$.
+
+### 2. Python Example
+
+```python
+import kerngraph as kg
+
+G = kg.karate_club_graph()
+ev = kg.eigenvector_centrality(G, max_iter=200)
+kz = kg.katz_centrality(G, alpha=0.05, beta=1.0)
+print("Top eigenvector:", max(ev, key=ev.get), "Top Katz:", max(kz, key=kz.get))
+```
 
 ---
 
@@ -79,127 +98,59 @@ Converged: True Iters: 77
 
 <ComplexityBadge time="O(V)" space="O(V)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-### 1. What It Does
-
-Computes normalized degree centrality for every active node:
-
-$$
-C_D(u) = \frac{\text{deg}(u)}{N - 1}
-$$
-
-where $\text{deg}(u) = \text{in\_degree}(u) + \text{out\_degree}(u)$ for directed graphs and $\text{out\_degree}(u)$ for undirected graphs (matching NetworkX convention). Returns `0.0` if $N \le 1$ or the node slot is inactive.
-
-### 2. How It Works Internally
-
-Single linear pass over `0..node_capacity()` reading cached `out_degree` and `in_degree` counters in $O(1)$ per vertex.
-
-### 3. Time & Space Complexity
-
-- **Time**: $O(V)$.
-- **Space**: $O(V)$ for the output scores vector.
-
-### 4. Python Example & Output
+Computes normalized degree centrality $C_D(u) = \text{deg}(u) / (N - 1)$ in a single $O(V)$ pass over cached degree counters (`as_numpy=True` returns a `float64` ndarray, or `(ndarray, labels)` on labelled graphs).
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([(0, 1), (0, 2), (0, 3), (0, 4)])
-print(G.degree_centrality())
-# {0: 1.0, 1: 0.25, 2: 0.25, 3: 0.25, 4: 0.25}
+K = kg.karate_club_graph()
+arr, labels = K.degree_centrality(as_numpy=True)
+print("Array shape:", arr.shape, "Max degree centrality:", round(float(arr.max()), 4))
 ```
-
-### 5. Applications & Limitations
-
-Fast local connectivity ranking; does not capture global bridge/bottleneck roles or multi-hop reachability.
 
 ---
 
-## Closeness Centrality (`closeness_centrality`)
+## Closeness Centrality (`closeness_centrality`) &amp; Harmonic Centrality (`harmonic_centrality`)
 
 <ComplexityBadge time="O(V · (V + E))" space="O(V) seq / O(P · V) parallel" parallel="Rayon per-source (parallel=True, workers=N)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-### 1. What It Does
-
-Computes Wasserman-Faust closeness centrality using unweighted shortest-path distances.
-
-### 2. Conceptual Explanation
-
-For source $s$ reaching $r$ other nodes with total hop distance $D = \sum_{t \neq s} d(s, t)$:
-
-$$
-C(s) = \frac{r}{D} \cdot \frac{r}{N - 1}
-$$
-
-The factor $r / (N - 1)$ is the Wasserman-Faust normalization for disconnected graphs (returning `0.0` when $r = 0$).
-
-### 3. How It Works Internally
-
-Runs an unweighted BFS from every active node `s` (independently per source, so `parallel=True` distributes sources across Rayon threads cleanly with zero synchronization).
-
-### 4. Time & Space Complexity
-
-- **Time**: $O(V \cdot (V + E))$.
-- **Space**: $O(V)$ sequential; $O(P \cdot V)$ across $P$ parallel workers for per-source `dist` and `queue` buffers.
-
-### 5. Python Example & Output
+- **`closeness_centrality(parallel=False, workers=None, as_numpy=False)`**: Wasserman-Faust closeness centrality $C(s) = \frac{r}{D} \cdot \frac{r}{N - 1}$ over unweighted shortest-path distances.
+- **`harmonic_centrality(parallel=False, workers=None, as_numpy=False)`**: Sum of reciprocal distances $H(v) = \sum_{u \neq v} \frac{1}{d(u, v)}$, well-defined even on disconnected graphs without Wasserman-Faust rescaling.
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([(0, 1), (0, 2), (0, 3), (0, 4)])
-print(G.closeness_centrality(parallel=True, workers=2))
-# {0: 1.0, 1: 0.5714285714285714, ...}
+G = kg.Graph([(0, 1), (0, 2), (0, 3), (4, 5)])  # Disconnected components
+print("Closeness:", kg.closeness_centrality(G, parallel=True))
+print("Harmonic:", kg.harmonic_centrality(G, parallel=True))
 ```
-
-### 6. Applications & Limitations
-
-Identifies nodes that can broadcast quickly to the rest of the network. Uses unweighted hop distances along outgoing edges; quadratic/cubic scaling on large dense graphs.
 
 ---
 
-## Betweenness Centrality (`betweenness_centrality`)
+## Node &amp; Edge Betweenness Centrality (`betweenness_centrality`, `edge_betweenness_centrality`)
 
-<ComplexityBadge time="O(VE) unweighted / O(V(V+E) log V) weighted" space="O(V + E) per active worker" parallel="Rayon per-source reduction (parallel=True, workers=N)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
+<ComplexityBadge time="O(VE) unweighted / O(V(V+E) log V) weighted" space="O(V + E) per worker" parallel="Rayon per-source reduction (parallel=True, workers=N)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
 
-### 1. What It Does
+### 1. What They Do
 
-Computes Brandes exact betweenness centrality (fraction of shortest paths passing through each node), supporting `normalized: bool = True`, `weighted: bool = False`, `parallel: bool = False`, and `workers: Optional[int] = None`.
+Implements exact Brandes two-phase accumulation in Rust (unweighted BFS or weighted binary-heap Dijkstra with `.max(0.0)` weight clamping and `1e-12` tie tolerance):
 
-### 2. Conceptual Explanation
+- `betweenness_centrality(normalized=True, weighted=False, parallel=False, workers=None, as_numpy=False)` — per-node Brandes centrality.
+- `edge_betweenness_centrality(normalized=True, weighted=False, parallel=False, workers=None)` — per-edge Brandes centrality (`Dict[Tuple[node, node], float]` via `kg.edge_betweenness_centrality(G, ...)`).
 
-$$
-C_B(v) = \sum_{s \neq v \neq t} \frac{\sigma_{st}(v)}{\sigma_{st}}
-$$
-
-where $\sigma_{st}$ is the number of shortest paths from $s$ to $t$ and $\sigma_{st}(v)$ is the number passing through $v$. When `normalized=True` and $N > 2$, scores are scaled by $1 / ((N - 1)(N - 2))$ (directed) or $1 / ((N - 1)(N - 2) / 2)$ (undirected, after halving double-counted undirected pairs).
-
-### 3. How It Works Internally
-
-Implements Brandes' two-phase algorithm per source `s`:
-
-1. **Forward shortest-path DAG pass**: Uses BFS (`weighted=False`) or binary-heap Dijkstra (`weighted=True`, tie tolerance `1e-12`, weights clamped via `.max(0.0)`) to count shortest paths `sigma[w]` and record predecessors `preds[w]`.
-2. **Back-propagation pass**: Pops vertices in non-increasing distance order from `stack`, accumulating pair-dependency `delta[v] += (sigma[v] / sigma[w]) * (1.0 + delta[w])`.
-3. When `parallel=True`, Rayon maps over active sources and reduces per-source contribution vectors in parallel.
-
-### 4. Time & Space Complexity
-
-- **Time**: $O(V \cdot E)$ unweighted; $O(V \cdot (V + E) \log V)$ weighted.
-- **Space**: $O(V + E)$ per active worker thread (`preds` + `sigma` + `delta` + `stack`).
-
-### 5. Python Example & Output
+### 2. Python Example &amp; Output
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([(0, 1), (0, 2), (0, 3), (0, 4)])
-bc = G.betweenness_centrality(normalized=True, weighted=False, parallel=True, workers=2)
-print(bc)
-# {0: 1.0, 1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0}
+G = kg.Graph([("a", "b"), ("b", "c"), ("c", "d"), ("b", "e")])
+nb = kg.betweenness_centrality(G, normalized=True, parallel=True)
+eb = kg.edge_betweenness_centrality(G, normalized=True, parallel=True)
+print("Node betweenness:", {k: round(v, 3) for k, v in nb.items()})
+print("Top bottleneck edge:", max(eb.items(), key=lambda kv: kv[1]))
 ```
 
-### 6. Applications & Limitations
-
-Detects critical bottlenecks and brokerage nodes. Exact all-pairs Brandes centrality is expensive on graphs with hundreds of thousands of nodes (no approximate k-pivot sampling variant is currently implemented).
+```text
+Node betweenness: {'a': 0.0, 'b': 0.833, 'c': 0.5, 'd': 0.0, 'e': 0.0}
+Top bottleneck edge: (('b', 'c'), 0.6)
+```

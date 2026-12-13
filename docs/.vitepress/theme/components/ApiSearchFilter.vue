@@ -9,24 +9,34 @@ interface ApiEntry {
 }
 
 const entries: ApiEntry[] = [
-  { name: 'Graph()', category: 'Graph Classes', summary: 'Undirected mutable graph with arbitrary hashable Python node labels.', anchor: '#graph' },
-  { name: 'DiGraph()', category: 'Graph Classes', summary: 'Directed mutable graph with arbitrary hashable Python node labels.', anchor: '#digraph' },
-  { name: 'IndexedGraph(num_nodes=0, directed=False)', category: 'Graph Classes', summary: 'Unlabelled dense integer-ID mutable graph backed directly by Rust MutableGraph.', anchor: '#indexedgraph' },
-  { name: 'CsrGraph', category: 'Graph Classes', summary: 'Immutable Compressed Sparse Row graph optimized for cache-friendly analytics.', anchor: '#csrgraph' },
-  { name: 'MmapGraph', category: 'Graph Classes', summary: 'Read-only memory-mapped CSR graph backed directly by a .kg file.', anchor: '#mmapgraph' },
-  { name: 'kerngraph.load(path, mmap=False, ...)', category: 'Persistence', summary: 'Load a versioned .kg snapshot into memory or as a read-only MmapGraph.', anchor: '#kerngraph-load' },
-  { name: 'G.transaction(wal_path=None)', category: 'Persistence', summary: 'Atomic transaction context manager with optional CRC32 WAL.', anchor: '#transactions' },
-  { name: 'G.query()', category: 'Query Engine', summary: 'Start a declarative QueryBuilder executed in Rust (kerngraph-query).', anchor: '#querybuilder-compiledquery-queryresult' },
-  { name: 'QueryBuilder / CompiledQuery / QueryResult', category: 'Query Engine', summary: 'Fluent filter, projection, ordering, aggregation, and subgraph extraction API.', anchor: '#querybuilder-compiledquery-queryresult' },
-  { name: 'G.layout(...) / G.visualize(...) / G.draw() / G.show()', category: 'Visualization', summary: 'Rust layouts and sampling/LOD/community preprocessing with optional renderers.', anchor: '#visualization-api' },
-  { name: 'kerngraph.compat.from_networkx / to_networkx', category: 'Interoperability', summary: 'Convert between NetworkX Graph/DiGraph and KernGraph.', anchor: '#kerngraph-compat' },
-  { name: 'kerngraph.utils', category: 'Utilities', summary: 'Process RSS measurement and shallow Python label/dict memory estimation.', anchor: '#kerngraph-utils' },
+  { name: 'Graph(data=None, **attr)', category: 'Graph Classes', summary: 'Undirected mutable graph with arbitrary hashable labels, G.graph metadata, and live views.', anchor: '#graph' },
+  { name: 'DiGraph(data=None, **attr)', category: 'Graph Classes', summary: 'Directed mutable graph with predecessors, successors, in_edges/out_edges, and DAG support.', anchor: '#digraph' },
+  { name: 'IndexedGraph(num_nodes=0, directed=False)', category: 'Graph Classes', summary: 'Unlabelled dense integer-ID mutable graph with add_edges_from_arrays and TypedPropertyStore.', anchor: '#indexedgraph' },
+  { name: 'CsrGraph', category: 'Graph Classes', summary: 'Immutable CSR graph with from_edges, from_csr_arrays, to_csr_arrays, and to_labelled.', anchor: '#csrgraph' },
+  { name: 'MmapGraph', category: 'Graph Classes', summary: 'Read-only memory-mapped CSR graph with .labels and .to_labelled().', anchor: '#mmapgraph' },
+  { name: 'GraphProtocol', category: 'Graph Classes', summary: 'Runtime-checkable structural typing protocol satisfied by all five graph classes.', anchor: '#graphprotocol' },
+  { name: 'NodeView / EdgeView / AdjacencyView / DegreeView', category: 'Live Views', summary: 'Lazy NetworkX-compatible views with live mutable node/edge attribute proxies and fast nbunch.', anchor: '#live-views' },
+  { name: 'bfs / dfs / bfs_edges / dfs_edges', category: 'Algorithms', summary: 'Iterative BFS & DFS traversals returning order and parent maps across all graph types.', anchor: '#shared-graph-inspection-analytics-methods' },
+  { name: 'shortest_path / dijkstra / bellman_ford / k_shortest_paths', category: 'Algorithms', summary: 'Bidirectional BFS, Dijkstra, Bellman-Ford, Yen k-shortest paths, all_simple_paths, and APSP.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'pagerank / hits / eigenvector_centrality / katz_centrality', category: 'Algorithms', summary: 'Link analysis & spectral centralities with personalization, weights, and as_numpy=True.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'degree / closeness / harmonic / betweenness / edge_betweenness', category: 'Algorithms', summary: 'Node and edge centrality metrics with Rayon multicore parallelism and zero-copy NumPy.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'louvain_communities / label_propagation_communities', category: 'Algorithms', summary: 'Modularity-optimizing Louvain and weighted Label Propagation community detection.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'maximum_flow_value / minimum_cut / bipartite_maximum_matching', category: 'Algorithms', summary: 'Dinic max-flow / s-t min-cut and Hopcroft-Karp O(E sqrt(V)) bipartite matching.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'common_neighbors / jaccard / adamic_adar / resource_allocation / preferential_attachment', category: 'Link Prediction', summary: 'Neighborhood similarity and link prediction scorers over sorted Rust neighbor sets.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'greedy_color / condensation / core_number / eulerian_circuit', category: 'Algorithms', summary: 'Graph coloring, SCC condensation, k-core, triangles, transitivity, density, trees, and Eulerian.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'complete_graph .. erdos_renyi_graph .. karate_club_graph', category: 'Generators & Operators', summary: '11 pure-Rust graph generators with as_labelled=False and create_using support.', anchor: '#rust-graph-generators' },
+  { name: 'compose / union / intersection / disjoint_union / complement / reverse / relabel_nodes', category: 'Generators & Operators', summary: 'Algebraic graph composition, set operations, complement, reversal, and relabeling.', anchor: '#functional-algorithms-and-operators' },
+  { name: 'kerngraph.load / G.save / G.transaction', category: 'Persistence', summary: '.kg snapshots with __kg_meta_v2__ attrs, label-aware mmap, and atomic WAL transactions.', anchor: '#persistence-transactions' },
+  { name: 'G.query() / CompiledQuery / QueryResult', category: 'Query Engine', summary: 'Immutable fluent Rust query builder with auto-synced attrs and .to_pandas/.to_polars/.to_arrow.', anchor: '#querybuilder-compiledquery-queryresult' },
+  { name: 'G.layout() / G.visualize() / G.draw() / G.show()', category: 'Visualization', summary: 'Rust layouts, sampling/LOD/community prep, and interactive HTML5 explorer with search & arrows.', anchor: '#visualization-api' },
+  { name: 'Pandas / Polars / PyArrow / SciPy / GraphML / EdgeList / compat', category: 'Interoperability', summary: 'DataFrame, Arrow, SciPy CSR, GraphML, EdgeList, CSV/JSON, and NetworkX adapters.', anchor: '#interoperability-and-file-i-o' },
+  { name: 'show_versions() / kerngraph.utils', category: 'Utilities', summary: 'Package diagnostics, process RSS measurement, and Python container memory estimation.', anchor: '#kerngraph-utils' },
 ]
 
 const search = ref('')
 const selectedCategory = ref('All')
 
-const categories = ['All', 'Graph Classes', 'Persistence', 'Query Engine', 'Visualization', 'Interoperability', 'Utilities']
+const categories = ['All', 'Graph Classes', 'Live Views', 'Algorithms', 'Link Prediction', 'Generators & Operators', 'Persistence', 'Query Engine', 'Visualization', 'Interoperability', 'Utilities']
 
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -49,7 +59,7 @@ const filtered = computed(() => {
         v-model="search"
         type="search"
         class="kg-api-input"
-        placeholder="Filter API symbols (e.g., CsrGraph, load, transaction, pagerank)..."
+        placeholder="Filter API symbols (e.g., CsrGraph, louvain, k_shortest_paths, pandas, as_numpy)..."
         aria-label="Filter API symbols"
       />
       <div class="kg-api-tabs">
@@ -148,6 +158,8 @@ const filtered = computed(() => {
 .kg-api-list {
   display: grid;
   grid-template-columns: 1fr;
+  max-height: 440px;
+  overflow-y: auto;
 }
 
 .kg-api-item {

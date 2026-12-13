@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide covers installing KernGraph, verifying your environment, creating your first graph, and running your first native Rust algorithm from Python.
+This guide covers installing KernGraph (`v0.3.0`), checking your environment, exploring what is new in `v0.3.0`, and running your first native Rust graph workflows from Python.
 
 ## Introduction
 
@@ -10,6 +10,26 @@ Its core design separates **graph storage and heavy computation** (Rust) from **
 
 - When your nodes are dense non-negative integers `0..N-1`, `IndexedGraph` and `CsrGraph` store zero Python label dictionaries.
 - When you need arbitrary hashable Python node identifiers (`str`, `tuple`, etc.), `Graph` and `DiGraph` maintain a compact label bi-map in Python while delegating edges, traversals, queries, and algorithms to Rust.
+
+## What’s New in v0.3.0
+
+KernGraph `v0.3.0` brings substantial algorithmic expansion, NetworkX-grade live views, PyData ecosystem adapters, richer persistence, and zero-copy NumPy output paths:
+
+- **Expanded Rust Algorithm Suite**:
+  - **Paths & Routing**: Bidirectional BFS for unweighted undirected `shortest_path`, Yen’s `k_shortest_paths`, `all_simple_paths`, `has_path`, `shortest_path_length`, `all_pairs_shortest_path_length`, `diameter`, `radius`, and `average_shortest_path_length`.
+  - **Centrality & Link Analysis**: `hits`, `eigenvector_centrality`, `katz_centrality`, `harmonic_centrality`, `edge_betweenness_centrality`, plus weighted & personalized `pagerank`.
+  - **Communities, Flow & Matching**: `louvain_communities`, `label_propagation_communities`, Dinic `maximum_flow_value` & `minimum_cut`, and Hopcroft-Karp `bipartite_maximum_matching`.
+  - **Link Prediction & Structure**: `common_neighbors`, `jaccard_coefficient`, `adamic_adar_index`, `resource_allocation_index`, `preferential_attachment`, `greedy_color`, `condensation`, `core_number`, `triangles`, `transitivity`, `density`, `is_tree`, `is_forest`, `is_eulerian`, `has_eulerian_path`, `eulerian_circuit`, `subgraph`, `ego_graph`, and DAG helpers (`ancestors`, `descendants`, `transitive_reduction`, `dag_longest_path`, `lexicographical_topological_sort`).
+  - **11 Pure-Rust Generators & Graph Operators**: `complete_graph`, `cycle_graph`, `path_graph`, `star_graph`, `grid_2d_graph`, `erdos_renyi_graph` ($O(n+m)$ geometric skip), `gnm_random_graph`, `barabasi_albert_graph`, `watts_strogatz_graph`, `stochastic_block_model`, `karate_club_graph`, plus `compose`, `union`, `intersection`, `disjoint_union`, `complement`, `reverse`, and `relabel_nodes`.
+- **NetworkX-Style Constructors & Live Views**: Initialize `Graph(data, **attrs)` from edge lists, adjacency dicts, or existing graphs; mutate attributes live via `G.nodes[u]["k"] = v`, `G.edges[u, v]["k"] = v`, `G[u][v]`; and use `G.degree`, `G.in_edges`, `G.out_edges`, `G.predecessors`, and `G.successors`.
+- **Zero-Copy NumPy & Array Ingestion**: Pass `as_numpy=True` to centrality/scoring methods to get writable NumPy arrays directly from Rust bytes without Python dict boxing; ingest 1D edge arrays via `add_edges_from_arrays` and `CsrGraph.from_csr_arrays`.
+- **Upgraded Persistence & Query Auto-Sync**: `.kg` snapshots now preserve tuple labels, `G.graph` metadata, `node_attrs`, and `edge_attrs`; `MmapGraph` exposes `.labels` and `.to_labelled()`; `Graph`/`DiGraph` scalar node attributes auto-sync into `TypedPropertyStore` for Rust queries; and `QueryResult` exports directly to `.to_pandas()`, `.to_polars()`, and `.to_arrow()`.
+- **PyData & Exchange I/O**: Native EdgeList & attribute-aware GraphML, labelled CSV/JSON, Pandas, Polars, PyArrow, and zero-loop SciPy sparse array bridges.
+- **Interactive HTML Explorer & PEP 561 Typing**: Built-in HTML5 explorer adds directed arrowheads, live node search, hover tooltips, and neighborhood highlighting; ships `py.typed`, `_kerngraph.pyi` type stubs, `kg.GraphProtocol`, and `kg.show_versions()`.
+
+::: tip See runnable examples for every improvement
+Every improvement listed above has a complete, self-contained runnable example in [Examples & Tutorials](/examples/#v0-3-0-improvements-examples).
+:::
 
 ## Installation
 
@@ -25,11 +45,26 @@ KernGraph has **zero required runtime dependencies** (`dependencies = []` in `py
 
 | Extra | Command | Purpose |
 | :--- | :--- | :--- |
-| NumPy export | `pip install "kerngraph[numpy]"` | `to_edge_array()`, `to_csr_arrays()` (`numpy>=1.24`) |
+| NumPy export | `pip install "kerngraph[numpy]"` | `as_numpy=True`, `to_edge_array()`, `to_csr_arrays()` (`numpy>=1.24`) |
+| PyData stack | `pip install "kerngraph[pydata]"` | NumPy + SciPy Sparse (`csr_array`) + Pandas DataFrame interop |
 | NetworkX compat | `pip install "kerngraph[compat]"` | `kerngraph.compat.from_networkx` / `to_networkx` (`networkx>=3.0`) |
 | Plotly rendering | `pip install "kerngraph[viz]"` | Interactive WebGL plots via `backend="plotly"` (`plotly>=5.0`) |
 | Matplotlib rendering | `pip install "kerngraph[matplotlib]"` | Static plots via `backend="matplotlib"` (`matplotlib>=3.7`) |
+| All integrations | `pip install "kerngraph[all]"` | NumPy, SciPy, Pandas, NetworkX, Plotly, and Matplotlib |
 | Development &amp; tests | `pip install "kerngraph[dev]"` | `pytest`, `psutil`, `numpy`, `networkx`, `scipy` |
+
+*(Polars and PyArrow adapters work automatically whenever `polars` or `pyarrow` are installed in your environment.)*
+
+### Verify Your Installation
+
+Check the installed KernGraph version and detected optional packages with `kg.show_versions()`:
+
+```python
+import kerngraph as kg
+
+print(kg.show_versions())
+# {'kerngraph': '...', 'python': '3.14.x', 'platform': '...', 'numpy': '...', ...}
+```
 
 ### Building from Source (Development Installation)
 
@@ -65,89 +100,94 @@ maturin develop --release
 
 ## System Requirements
 
-- **Python**: CPython `>= 3.10` (CI and wheel builds target CPython 3.10, 3.11, 3.12, and 3.13; verified locally on CPython 3.14 as well).
-- **Operating Systems**: Windows (`win_amd64`), Linux, and macOS (prebuilt wheel matrix in `.github/workflows/wheels.yml`).
+- **Python**: CPython `>= 3.10` (`3.10`, `3.11`, `3.12`, `3.13`, and `3.14` listed in `pyproject.toml` classifiers).
+- **Operating Systems**: Windows (`win_amd64`), Linux (`manylinux`), and macOS (Intel & Apple Silicon prebuilt wheel matrix in `.github/workflows/wheels.yml`).
 - **Source Build Toolchain** (only needed when compiling from source):
-  - Stable Rust toolchain (`rustup` / `cargo`, Rust 2021 edition).
+  - Stable Rust toolchain (`rustup` / `cargo`, Rust 2021 edition, Rust >= 1.78).
   - `maturin >= 1.7, < 2.0`.
   - A working C linker for your platform (MSVC Build Tools on Windows, `gcc`/`clang` on Linux, Xcode Command Line Tools on macOS).
 
-## Python Compatibility
+## Python Compatibility & Typing
 
-From `pyproject.toml`:
+From `pyproject.toml` and `python/kerngraph/`:
 
 - `requires-python = ">=3.10"`
 - Implementation: CPython (`Programming Language :: Python :: Implementation :: CPython`).
-- Type hints: KernGraph ships a `py.typed` marker (`python/kerngraph/py.typed`) and full Python type annotations across `graphs.py`, `query.py`, `visualization.py`, `compat.py`, and `utils.py`.
+- **PEP 561 Typed**: KernGraph ships `python/kerngraph/py.typed`, complete type annotations across all Python modules, native extension stubs in `python/kerngraph/_kerngraph.pyi`, and the `@runtime_checkable` `kg.GraphProtocol`.
 
 ## First Graph
 
 Create an undirected labelled graph with `kg.Graph()` or a dense integer graph with `kg.IndexedGraph(...)`:
 
-<KgTabs :tabs="[{ id: 'labelled', label: 'Labelled graph' }, { id: 'indexed', label: 'Indexed graph' }]">
+<KgTabs :tabs="[{ id: 'labelled', label: 'Labelled graph & live views' }, { id: 'indexed', label: 'Indexed graph & generators' }]">
 <template #labelled>
 
-Use `Graph` when your nodes are names, tuples, or any other hashable Python objects:
+Use `Graph` when your nodes are names, tuples, or any other hashable Python objects. You can construct directly from edge lists or adjacency dictionaries and inspect/mutate via live NetworkX-compatible views:
 
-```python{4-9}
+```python{4-13}
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edge("alice", "bob")
-G.add_edges_from([
-    ("bob", "carol"),
+G = kg.Graph([
+    ("alice", "bob", 1.5),
+    ("bob", "carol", 2.0),
     ("carol", "dave"),
     ("alice", "dave"),
-])
+], name="social")
 
-print("Nodes:", G.num_nodes)        # 4
-print("Edges:", G.num_edges)        # 4
-print("Neighbors of bob:", G.neighbors("bob"))
+G.nodes["alice"]["role"] = "lead"
+G.edges["alice", "bob"]["kind"] = "mentor"
+
+print("Graph name:", G.graph["name"])
+print("Nodes:", len(G.nodes), "Edges:", len(G.edges))
+print("Edge data:", G["alice"]["bob"])
 print("Degree of alice:", G.degree("alice"))
 ```
 
 </template>
 <template #indexed>
 
-For large numeric graphs (hundreds of thousands or millions of nodes), prefer `IndexedGraph` to eliminate Python label dictionaries:
+For large numeric graphs (hundreds of thousands or millions of nodes), prefer `IndexedGraph` or pure-Rust generators with `as_labelled=False` to eliminate Python label dictionaries:
 
 ```python
+import numpy as np
 import kerngraph as kg
 
-idx = kg.IndexedGraph(num_nodes=10_000, directed=False)
-idx.add_edges_from([(i, (i + 1) % 10_000) for i in range(10_000)])
+# Pure-Rust Batagelj-Brandes Erdos-Renyi generation in O(n + m) time
+idx = kg.erdos_renyi_graph(50_000, 0.0002, seed=42, as_labelled=False)
+
+# Or ingest separate 1D NumPy source/destination arrays directly
+srcs = np.arange(0, 49_999, dtype=np.uint32)
+dsts = np.arange(1, 50_000, dtype=np.uint32)
+idx.add_edges_from_arrays(srcs, dsts)
 ```
 
 </template>
 </KgTabs>
 
-You can also pass a contiguous 2D NumPy `int64` or `uint32` array of shape `(E, 2)` (or `(E, 3)` `int64` for integer-weighted edges) directly to `add_edges_from` — Rust extracts the buffer directly via `PyBuffer` without iterating over Python tuples.
+You can also pass a contiguous 2D NumPy `int64`, `int32`, `uint32`, or `float64` array directly to `add_edges_from` — Rust extracts the buffer via `PyBuffer` without iterating over Python tuples.
 
 ## First Algorithm
 
-Algorithms run directly on mutable graphs (`Graph`, `DiGraph`, `IndexedGraph`), immutable `CsrGraph`, and memory-mapped `MmapGraph`:
+Algorithms run both as **methods** on all five graph classes (`G.pagerank()`, `C.dijkstra(...)`) and as **top-level functional calls** (`kg.pagerank(G)`, `kg.k_shortest_paths(G, ...)`):
 
 ```python
 import kerngraph as kg
 
-G = kg.Graph()
-G.add_edges_from([
-    ("sfo", "lax"),
-    ("lax", "den"),
-    ("den", "ord"),
-    ("sfo", "ord"),
+G = kg.Graph([
+    ("sfo", "lax", 347.0),
+    ("lax", "den", 862.0),
+    ("den", "ord", 888.0),
+    ("sfo", "ord", 1846.0),
 ])
 
-# Shortest path (unweighted BFS with early termination)
-path = G.shortest_path("sfo", "ord")
-print("Shortest path:", path)  # ['sfo', 'ord']
+# Shortest path (bidirectional BFS when unweighted, Dijkstra when weighted)
+print("Fewest hops:", kg.shortest_path(G, "sfo", "ord"))
+print("Lowest miles:", kg.shortest_path(G, "sfo", "ord", weight="weight"))
+print("Top 2 routes:", kg.k_shortest_paths(G, "sfo", "ord", k=2, weight="weight"))
 
-# PageRank in compiled Rust
-scores = G.pagerank(alpha=0.85, max_iter=100, tol=1e-6)
-print("PageRank:", scores)
-
-# Connected components
-print("Components:", G.connected_components())
+# PageRank & HITS in compiled Rust
+print("PageRank:", kg.pagerank(G))
+print("Components:", kg.connected_components(G))
 ```
 
-Next, read [Graph Types, Labels & I/O](/getting-started/graph-types-and-io) to choose between `Graph`, `DiGraph`, `IndexedGraph`, `CsrGraph`, and `MmapGraph`, work with weights, and persist `.kg` snapshots.
+Next, read [Graph Types, Views & I/O](/getting-started/graph-types-and-io) to choose between `Graph`, `DiGraph`, `IndexedGraph`, `CsrGraph`, and `MmapGraph`, use live views, convert to/from PyData frames, and persist `.kg` snapshots.

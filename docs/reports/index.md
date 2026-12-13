@@ -83,16 +83,12 @@ NetworkX won **2** comparisons and tied **1** comparison, all three on `degree_c
 
 Python-Rust FFI integration accounts for a **mean `68.03%`** and **median `87.21%`** share of Python API runtime across the operations benchmarked against Native Rust, mainly from Python `dict` / `list` boxing on $O(V)$ return values. See the full 144-row breakdown in [Native Rust vs Python FFI Overhead](/reports/ffi-overhead).
 
-### Q7. Unsupported operations in KernGraph (marked `NOT SUPPORTED`)
+### Q7. Unsupported operations in `v0.1.0` benchmark snapshot (marked `NOT SUPPORTED`)
 
-The following operations were marked `NOT SUPPORTED` in the comparative suite (33 rows total):
+In the `v0.1.0` comparative suite above, 33 rows were marked `NOT SUPPORTED` at the time of measurement:
 
-- `all_pairs_shortest_path`
-- `triangle_counting`
-- `density`
-- `average_shortest_path_length`
-- Native CSV/JSON export (`serialize_csv_native`, `serialize_json_native`) — note that adapter-backed `serialize_csv_adapter` and `serialize_json_adapter` succeeded and passed correctness checks
-- Parallel BFS / parallel construction / parallel connected components (`parallel_bfs`, `parallel_construction`, `parallel_connected_components`), as well as comparative baselines for `pagerank_parallel_2w`, `pagerank_parallel_4w`, `closeness_parallel_4w`, `betweenness_parallel_4w`, and `serialize_mmap` where NetworkX has no direct equivalent
+- `all_pairs_shortest_path`, `triangle_counting`, `density`, `average_shortest_path_length`, and native CSV/JSON export — **all implemented in later releases and available in `v0.3.0`** (along with `parallel=True` for `connected_components` and `clustering_coefficients`).
+- Comparative baselines for `parallel_bfs`, `parallel_construction`, `pagerank_parallel_2w`, `pagerank_parallel_4w`, `closeness_parallel_4w`, `betweenness_parallel_4w`, and `serialize_mmap` where NetworkX has no direct equivalent.
 
 ## 4. Per-Category Summary
 

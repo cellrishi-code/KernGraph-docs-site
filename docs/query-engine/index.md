@@ -40,7 +40,7 @@ Every query moves through five distinct stages:
    - Sets `early_stop_limit = spec.limit` **only** when `order_by` is absent, `aggregations` is empty, and `subgraph` extraction is disabled.
    - Sets `needs_components = true` **only** when `"component"` appears in predicates, `select`, `order_by`, or aggregations—avoiding connected-component computation otherwise.
 4. **Execution (`execute_compiled` with `py.detach`)**: Streams across the chosen `ScanStrategy`, evaluates predicates, updates streaming aggregation accumulators, collects rows / sort keys / matched entities, sorts by `order_by` if requested, truncates to `limit`, and constructs an induced `CsrGraph` if `.subgraph()` is enabled.
-5. **Results (`QueryResult`)**: Returns `.columns`, `.rows`, `.to_dicts()`, `.aggregates`, `.subgraph` (a `CsrGraph`, preserving label mappings if the source graph was labelled), and `.plan_summary`.
+5. **Results (`QueryResult`)**: Returns `.columns`, `.rows`, `.to_dicts()`, `.to_pandas()`, `.to_polars()`, `.to_arrow()`, `.aggregates`, `.subgraph` (a `CsrGraph`, preserving label mappings if the source graph was labelled), and `.plan_summary`.
 
 ## Query Targets and Supported Fields
 
@@ -51,8 +51,8 @@ Every query moves through five distinct stages:
 | Neighborhood | `.neighbors(seed, hops=1, include_seed=False)` | `id`, `degree`, `in_degree`, `out_degree`, `component`, `hop`, any Rust `TypedPropertyStore` key | `["id", "hop"]` |
 | Shortest Path | `.shortest_path(source, target, weighted=False)` | `id`, `degree`, `in_degree`, `out_degree`, `component`, any Rust `TypedPropertyStore` key | `["id"]` |
 
-::: info Node properties in queries
-Filtering or selecting custom node property keys (such as `.where(role="hub")` or `.select("id", "role")`) reads from Rust's `TypedPropertyStore` (set via `IndexedGraph.set_node_property(node, key, value)`). Python-only `_node_attrs` dictionaries on `Graph` / `DiGraph` are not stored inside `TypedPropertyStore`.
+::: info Node properties in queries (auto-synced on `Graph` / `DiGraph`)
+Filtering or selecting custom node property keys (such as `.where(role="lead", level__gte=3)` or `.select("id", "role")`) reads directly from Rust's `TypedPropertyStore`. On `IndexedGraph`, set properties with `idx.set_node_property(node, key, value)`. On `Graph` and `DiGraph`, scalar attributes (`int`, `float`, `bool`, `str`) passed to `add_node`, `set_node_attrs`, or live view assignment (`G.nodes["alice"]["role"] = "lead"`) are synced automatically into Rust `TypedPropertyStore`.
 :::
 
 ## Filtering Predicates
@@ -137,6 +137,21 @@ nbr_res = (
 )
 sub_csr = nbr_res.subgraph  # CsrGraph preserving labels from G
 print(sub_csr.num_edges)
+```
+
+## Immutable Builder & DataFrame / Arrow Exports
+
+`QueryBuilder` methods (`.nodes()`, `.where()`, `.select()`, `.order_by()`, `.limit()`, etc.) return cloned builders rather than mutating in place, so you can safely branch and reuse a base query:
+
+```python
+base = G.query().nodes().where(degree__gte=1).order_by("id")
+top2 = base.limit(2).execute()
+top4 = base.limit(4).execute()
+
+# Export directly to Pandas, Polars, or PyArrow
+df = top2.to_pandas()
+# pl_df = top2.to_polars()
+# arrow_tbl = top2.to_arrow()
 ```
 
 ## Query Compilation and Plan Reuse
