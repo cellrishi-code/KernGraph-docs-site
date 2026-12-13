@@ -1,6 +1,6 @@
 # Algorithms Reference
 
-KernGraph `v0.3.0` ships **100+ graph algorithms, operators, and 22 synthetic/classic generators (24 exports)** in compiled Rust over the unified `GraphView` trait—meaning they execute directly on `Graph`, `DiGraph`, `MultiGraph`, `MultiDiGraph`, `IndexedGraph`, `CsrGraph`, and `MmapGraph` (as well as `SubgraphView` and `nx.<algo>(G, backend="kerngraph")` dispatch) without copying topology, while releasing the Python GIL (`py.detach`).
+KernGraph `v0.3.1` ships **100+ graph algorithms, operators, and 22 synthetic/classic generators (24 exports)** in compiled Rust over the unified `GraphView` trait—meaning they execute directly on `Graph`, `DiGraph`, `MultiGraph`, `MultiDiGraph`, `IndexedGraph`, `CsrGraph`, and `MmapGraph` (as well as `SubgraphView` and `nx.<algo>(G, backend="kerngraph")` dispatch) without copying topology, while releasing the Python GIL (`py.detach`).
 
 ## Functional API vs. Method API
 

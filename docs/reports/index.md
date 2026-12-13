@@ -87,7 +87,7 @@ Python-Rust FFI integration accounts for a **mean `68.03%`** and **median `87.21
 
 In the `v0.1.0` comparative suite above, 33 rows were marked `NOT SUPPORTED` at the time of measurement:
 
-- `all_pairs_shortest_path`, `triangle_counting`, `density`, `average_shortest_path_length`, and native CSV/JSON export — **all implemented in later releases and available in `v0.3.0`** (along with `parallel=True` for `connected_components` and `clustering_coefficients`).
+- `all_pairs_shortest_path`, `triangle_counting`, `density`, `average_shortest_path_length`, and native CSV/JSON export — **all implemented in later releases and available in `v0.3.1`** (along with `parallel=True` for `connected_components` and `clustering_coefficients`).
 - Comparative baselines for `parallel_bfs`, `parallel_construction`, `pagerank_parallel_2w`, `pagerank_parallel_4w`, `closeness_parallel_4w`, `betweenness_parallel_4w`, and `serialize_mmap` where NetworkX has no direct equivalent.
 
 ## 4. Per-Category Summary

@@ -1,10 +1,10 @@
 # Roadmap & Limitations
 
-This page documents the current state of KernGraph `v0.3.0` accurately, separating what is fully implemented and tested today from scoped capabilities and planned future work.
+This page documents the current state of KernGraph `v0.3.1` accurately, separating what is fully implemented and tested today from scoped capabilities and planned future work.
 
 ## Feature Status Matrix
 
-### Implemented & Tested (`v0.3.0`)
+### Implemented & Tested (`v0.3.1`)
 
 - **Core Rust Storage (`kerngraph-core`)**: `NodeId(u32)`, `EdgeId(u32)`, `MutableGraph` with tombstone deletion and `compact()`, `MutableMultiGraph` for parallel keyed edges, `CsrGraph` (`from_mutable`, `from_edges`, `from_csr_arrays`, `reverse_csr`), `CompactBitset`, lazy `TypedPropertyStore`, reusable algorithm workspaces, `GraphView` trait, and `MemoryReport`.
 - **Algorithms (100+ functions across 13 Rust modules + Python helpers)**:

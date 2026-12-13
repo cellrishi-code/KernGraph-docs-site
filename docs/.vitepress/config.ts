@@ -40,13 +40,14 @@ export default defineConfig({
       { text: 'Benchmarks', link: '/benchmarks/' },
       { text: 'Reports', link: '/reports/' },
       {
-        text: 'v0.3.0',
+        text: 'v0.3.1',
         items: [
+          { text: 'What’s New in v0.3.1', link: '/getting-started/#what-s-new-in-v0-3-1' },
           { text: 'What’s New in v0.3.0', link: '/getting-started/#what-s-new-in-v0-3-0' },
           { text: 'Roadmap & Limitations', link: '/roadmap/' },
           { text: 'Contributing', link: '/contributing/' },
           { text: 'GitHub Repository', link: 'https://github.com/cellrishi-code/KernGraph' },
-          { text: 'PyPI Package', link: 'https://pypi.org/project/kerngraph/' },
+          { text: 'PyPI Package (v0.3.1)', link: 'https://pypi.org/project/kerngraph/' },
         ],
       },
     ],
@@ -134,7 +135,7 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'Released under the MIT License. Documentation built for KernGraph v0.3.0.',
+      message: 'Released under the MIT License. Documentation built for KernGraph v0.3.1.',
       copyright: 'Copyright © KernGraph Contributors',
     },
   },

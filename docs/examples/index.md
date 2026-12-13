@@ -1,6 +1,6 @@
 # Examples &amp; Tutorials
 
-All examples below use the `kerngraph` `v0.3.0` API and can be run directly in Python. The first ten cover core workflows; **Examples 11–31** demonstrate every new algorithm, multigraph, zero-copy view, NetworkX backend dispatch, persistence, query, generator, spectral matrix, and file I/O capability in `v0.2.0`–`v0.3.0`.
+All examples below use the `kerngraph` `v0.3.1` API and can be run directly in Python. The first ten cover core workflows; **Examples 11–32** demonstrate every new algorithm, multigraph, zero-copy view, NetworkX backend dispatch, persistence, query, generator, spectral matrix, Polars/Arrow adapter, and file I/O capability in `v0.2.0`–`v0.3.1`.
 
 ## Core Workflow Examples
 
@@ -218,7 +218,7 @@ with tempfile.TemporaryDirectory() as td:
 
 ---
 
-## v0.3.0 Improvements Examples
+## v0.3.0 / v0.3.1 Improvements Examples
 
 Each example below showcases a specific improvement or new algorithm added to KernGraph.
 
@@ -578,7 +578,7 @@ except kg.NetworkXUnfeasible as err:
     print("Caught NetworkXUnfeasible:", isinstance(err, nx.NetworkXUnfeasible))
 ```
 
-### 26. A* Heuristic Search, Floyd-Warshall, Negative Cycles, All Shortest Paths &amp; Eccentricity
+### 26. A* Heuristic Search, Bellman-Ford, Floyd-Warshall, Negative Cycles &amp; Eccentricity
 
 ```python
 import math
@@ -597,11 +597,15 @@ print("A* length:", kg.astar_path_length(G, "a", "c", heuristic=euclid))
 print("Eccentricities:", kg.eccentricity(G))
 print("Center:", kg.center(G), "Periphery:", kg.periphery(G))
 
+# Negative weights with Bellman-Ford & Floyd-Warshall
+D_neg = kg.DiGraph([("s", "a", 4.0), ("s", "b", 5.0), ("b", "a", -2.0), ("a", "c", 1.0)])
+print("Bellman-Ford:", kg.bellman_ford(D_neg, "s"))
+print("Negative cycle:", kg.negative_edge_cycle(D_neg))
+fw = kg.floyd_warshall(D_neg)
+print("Floyd-Warshall s->c:", fw["s"]["c"])
+
 D = kg.DiGraph([("a", "b", 1.0), ("a", "c", 1.0), ("b", "d", 1.0), ("c", "d", 1.0), ("b", "c", 0.5)])
 print("All shortest paths a->d:", kg.all_shortest_paths(D, "a", "d"))
-print("Negative cycle:", kg.negative_edge_cycle(D))
-fw = kg.floyd_warshall(D)
-print("Floyd-Warshall a->d:", fw["a"]["d"])
 ```
 
 ### 27. Cliques, Independent Sets, Cycle Bases, Simple Cycles &amp; DSATUR Coloring
@@ -731,4 +735,32 @@ with tempfile.TemporaryDirectory() as td:
     kg.write_pajek(D, p / "net.net")
     D_pajek = kg.read_pajek(p / "net.net")
     print("GEXF/GML/Pajek edges:", D_gexf.num_edges, D_gml.num_edges, D_pajek.num_edges)
+```
+
+### 32. Polars &amp; Apache Arrow Edge-List and Query Exports
+
+Requires optional `polars` and/or `pyarrow`:
+
+```python
+import polars as pl
+import pyarrow as pa
+import kerngraph as kg
+
+# Polars DataFrame <-> DiGraph
+pl_edges = pl.DataFrame({
+    "source": ["alice", "bob", "carol"],
+    "target": ["bob", "carol", "dave"],
+    "weight": [2.0, 3.5, 1.5],
+    "rel": ["mentor", "peer", "lead"],
+})
+G = kg.from_polars_edgelist(pl_edges, edge_attr=["weight", "rel"], create_using=kg.DiGraph)
+pl_out = kg.to_polars_edgelist(G)
+
+# Apache Arrow Table <-> DiGraph
+arrow_tbl = kg.to_arrow_edgelist(G)
+G_arrow = kg.from_arrow_edgelist(arrow_tbl, edge_attr=["weight", "rel"], create_using=kg.DiGraph)
+
+# Export declarative query results directly to Polars or PyArrow
+qres = G_arrow.query().nodes().where(degree__gte=1).select("id", "in_degree", "out_degree").execute()
+print("Polars rows:", len(qres.to_polars()), "Arrow rows:", qres.to_arrow().num_rows)
 ```

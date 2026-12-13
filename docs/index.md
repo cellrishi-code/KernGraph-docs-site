@@ -19,13 +19,13 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
     </p>
     <div class="kg-hero-actions">
       <a class="kg-btn-primary" href="/getting-started/">Get started</a>
-      <a class="kg-btn-secondary" href="/getting-started/#what-s-new-in-v0-3-0">What’s new in v0.3.0</a>
+      <a class="kg-btn-secondary" href="/getting-started/#what-s-new-in-v0-3-1">What’s new in v0.3.1</a>
       <a class="kg-btn-secondary" href="/api/">Python API reference</a>
       <a class="kg-btn-secondary" href="https://github.com/cellrishi-code/KernGraph" target="_blank" rel="noreferrer">GitHub</a>
     </div>
     <InstallCommand />
     <ul class="kg-facts">
-      <li>Version 0.3.0</li>
+      <li>Version 0.3.1 (PyPI)</li>
       <li>Python 3.10 – 3.14</li>
       <li>Rust + PyO3 + Rayon</li>
       <li>PEP 561 Typed</li>
@@ -147,7 +147,7 @@ print(res.to_dicts())
       <div class="kg-entry">
         <h3>Explore the documentation</h3>
         <p>
-          Start with <a href="/getting-started/">Getting Started</a> for installation and v0.3.0 highlights, walk through runnable snippets in <a href="/examples/">Examples &amp; Tutorials</a>, or dive into <a href="/architecture/">Architecture</a> and <a href="/memory/">Memory Design</a> for Rust internals.
+          Start with <a href="/getting-started/">Getting Started</a> for PyPI installation and v0.3.1 / v0.3.0 highlights, walk through runnable snippets in <a href="/examples/">Examples &amp; Tutorials</a>, or dive into <a href="/architecture/">Architecture</a> and <a href="/memory/">Memory Design</a> for Rust internals.
         </p>
       </div>
       <div class="kg-entry">

@@ -186,7 +186,7 @@ Edge weights are **allocated lazily**. An unweighted graph sets `out_weights: No
 
 ## NetworkX Backend Dispatch & Exceptions
 
-KernGraph registers a NetworkX backend entry point (`kerngraph.backend:BackendInterface` under `networkx.backends`), allowing standard NetworkX functions to dispatch directly to KernGraph's Rust engine without rewriting existing NetworkX scripts:
+KernGraph registers a NetworkX backend entry point (`kerngraph.backend:BackendInterface` under `networkx.backends`), allowing standard NetworkX functions (centralities, shortest paths including `bellman_ford_path_length`, components, communities, flows/cuts, cliques, cycles, coloring, distance metrics, and link prediction) to dispatch directly to KernGraph's Rust engine without rewriting existing NetworkX scripts:
 
 ```python
 import networkx as nx
@@ -287,8 +287,14 @@ A = kg.to_scipy_sparse_array(G.to_csr())
 I_back = kg.from_scipy_sparse_array(A, directed=True)
 
 # Polars & PyArrow (when polars / pyarrow are installed)
-# pl_df = kg.to_polars_edgelist(G)
-# pa_tbl = kg.to_arrow_edgelist(G)
+import polars as pl
+import pyarrow as pa
+
+pl_df = kg.to_polars_edgelist(G)
+G_from_pl = kg.from_polars_edgelist(pl_df, edge_attr="weight", create_using=kg.DiGraph)
+
+pa_tbl = kg.to_arrow_edgelist(G)
+G_from_pa = kg.from_arrow_edgelist(pa_tbl, edge_attr="weight", create_using=kg.DiGraph)
 ```
 
 </template>

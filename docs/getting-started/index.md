@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide covers installing KernGraph (`v0.3.0`), checking your environment, exploring what is new in `v0.3.0`, and running your first native Rust graph workflows from Python.
+This guide covers installing KernGraph (`v0.3.1` on PyPI), checking your environment, exploring what is new in `v0.3.1` and `v0.3.0`, and running your first native Rust graph workflows from Python.
 
 ## Introduction
 
@@ -10,6 +10,14 @@ Its core design separates **graph storage and heavy computation** (Rust) from **
 
 - When your nodes are dense non-negative integers `0..N-1`, `IndexedGraph` and `CsrGraph` store zero Python label dictionaries.
 - When you need arbitrary hashable Python node identifiers (`str`, `tuple`, etc.), `Graph` and `DiGraph` maintain a compact label bi-map in Python while delegating edges, traversals, queries, and algorithms to Rust.
+
+## What’s New in v0.3.1
+
+KernGraph `v0.3.1` is published on [PyPI](https://pypi.org/project/kerngraph/) (`pip install kerngraph`) as a packaging and release-metadata update on top of the `v0.3.0` engine:
+
+- **Published on PyPI (`kerngraph 0.3.1`)**: Install directly with `pip install kerngraph` (or upgrade via `pip install --upgrade kerngraph`) with prebuilt native wheels for **Windows (`win_amd64`)**, **Linux (`manylinux_2_34_x86_64`)**, and **macOS Apple Silicon (`macosx_11_0_arm64`)** across CPython `3.10`, `3.12`, `3.13`, and `3.14`, plus the source distribution (`kerngraph-0.3.1.tar.gz`) for Python `3.11` and other platforms.
+- **Version &amp; Package Metadata**: Bumped both the Python package (`pyproject.toml`) and the five-crate Rust workspace (`Cargo.toml`) to `0.3.1`, and updated the published PyPI author metadata to **Rishi Gupta** (MIT License, `requires-python >= 3.10`, PEP 561 `Typing :: Typed`).
+- **Full `v0.3.0` Runtime Parity**: Preserves the complete `v0.3.0` Python and Rust runtime API—including `MultiGraph`/`MultiDiGraph`, `SubgraphView`, NetworkX `backend="kerngraph"` dispatch, 100+ Rust algorithms, 22 pure-Rust generators, Polars/Arrow/Pandas/SciPy interop, GEXF/GML/Pajek/`node_link_data`, `.kg` v2 metadata persistence, label-aware `MmapGraph`, writable `as_numpy=True`, and the interactive HTML explorer.
 
 ## What’s New in v0.3.0
 
@@ -39,11 +47,22 @@ Every improvement listed above has a complete, self-contained runnable example i
 
 ### Standard Installation (PyPI)
 
-Install the published wheel from PyPI:
+Install or upgrade the published `v0.3.1` release directly from [PyPI](https://pypi.org/project/kerngraph/):
 
 ```bash
 pip install kerngraph
+# Or upgrade an existing installation:
+pip install --upgrade kerngraph
 ```
+
+PyPI publishes prebuilt native wheels for `kerngraph 0.3.1` on:
+
+| Platform | Wheel Tag | CPython Versions on PyPI |
+| :--- | :--- | :--- |
+| Windows (64-bit) | `win_amd64` | `3.10`, `3.12`, `3.13`, `3.14` |
+| Linux (`x86_64`) | `manylinux_2_34_x86_64` | `3.10`, `3.12`, `3.13`, `3.14` |
+| macOS (Apple Silicon) | `macosx_11_0_arm64` | `3.10`, `3.12`, `3.13`, `3.14` |
+| Source archive (`sdist`) | `kerngraph-0.3.1.tar.gz` | Any CPython `>= 3.10` (requires Rust + C linker) |
 
 KernGraph has **zero required runtime dependencies** (`dependencies = []` in `pyproject.toml`). Optional extras enable specific integrations:
 
@@ -104,8 +123,8 @@ maturin develop --release
 
 ## System Requirements
 
-- **Python**: CPython `>= 3.10` (`3.10`, `3.11`, `3.12`, `3.13`, and `3.14` listed in `pyproject.toml` classifiers).
-- **Operating Systems**: Windows (`win_amd64`), Linux (`manylinux`), and macOS (Intel & Apple Silicon prebuilt wheel matrix in `.github/workflows/wheels.yml`).
+- **Python**: CPython `>= 3.10` (`3.10`, `3.11`, `3.12`, `3.13`, and `3.14` listed in `pyproject.toml` and PyPI classifiers).
+- **Prebuilt PyPI Wheels (`0.3.1`)**: `win_amd64` (Windows), `manylinux_2_34_x86_64` (Linux), and `macosx_11_0_arm64` (macOS Apple Silicon) for CPython `3.10`, `3.12`, `3.13`, and `3.14`, with `kerngraph-0.3.1.tar.gz` (`sdist`) for other targets (such as CPython `3.11`, Linux `aarch64`, or Intel macOS).
 - **Source Build Toolchain** (only needed when compiling from source):
   - Stable Rust toolchain (`rustup` / `cargo`, Rust 2021 edition, Rust >= 1.78).
   - `maturin >= 1.7, < 2.0`.

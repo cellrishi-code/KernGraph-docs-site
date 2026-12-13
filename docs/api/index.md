@@ -1,6 +1,6 @@
 # Python API Reference
 
-Complete reference for the public `kerngraph` Python package (`v0.3.0`), verified directly against `python/kerngraph/` (`py.typed` + `_kerngraph.pyi`) and `crates/kerngraph-python/src/`.
+Complete reference for the public `kerngraph` Python package (`v0.3.1` on PyPI), verified directly against `python/kerngraph/` (`py.typed` + `_kerngraph.pyi`) and `crates/kerngraph-python/src/`.
 
 <ApiSearchFilter />
 
@@ -136,7 +136,7 @@ Read-only memory-mapped CSR graph returned by `kg.load(path, mmap=True)`.
 ### `GraphProtocol`
 
 ```python
-isinstance(G, kg.GraphProtocol)  # True for Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph
+isinstance(G, kg.GraphProtocol)  # True for Graph, DiGraph, MultiGraph, MultiDiGraph, IndexedGraph, CsrGraph, MmapGraph
 ```
 
 `@runtime_checkable` `typing.Protocol` in `kerngraph.types` covering core properties, inspection, neighbors/predecessors/successors, and memory reporting.
@@ -157,7 +157,7 @@ All KernGraph graph classes expose NetworkX-compatible lazy views (`python/kerng
 
 ## Shared Graph Inspection &amp; Analytics Methods
 
-All five classes (`Graph`, `DiGraph`, `IndexedGraph`, `CsrGraph`, `MmapGraph`) expose:
+All seven core graph classes (`Graph`, `DiGraph`, `MultiGraph`, `MultiDiGraph`, `IndexedGraph`, `CsrGraph`, `MmapGraph`) expose:
 
 | Method / Property | Signature / Notes |
 | :--- | :--- |
@@ -207,7 +207,7 @@ Exported directly at top level (`kg.<name>`) from `python/kerngraph/algorithms.p
 
 ## NetworkX Backend Dispatch &amp; Exceptions
 
-- **Backend entry point (`kerngraph.backend.BackendInterface`)**: Registered under `networkx.backends` so standard NetworkX calls can execute on KernGraph via `nx.<algo>(nx_G, backend="kerngraph")`.
+- **Backend entry point (`kerngraph.backend.BackendInterface`)**: Registered under `networkx.backends` so standard NetworkX calls can execute on KernGraph via `nx.<algo>(nx_G, backend="kerngraph")`. Implements `convert_from_nx`, `convert_to_nx`, `can_run`, `should_run`, and dispatches centralities (`pagerank`, `hits`, `eigenvector_centrality`, `katz_centrality`, `degree_centrality`, `closeness_centrality`, `harmonic_centrality`, `betweenness_centrality`, `edge_betweenness_centrality`), shortest paths & distances (`shortest_path`, `shortest_path_length`, `dijkstra_path`, `astar_path`, `astar_path_length`, `bellman_ford_path_length`, `all_shortest_paths`, `floyd_warshall`, `negative_edge_cycle`, `has_path`, `diameter`, `radius`, `eccentricity`, `center`, `periphery`, `average_shortest_path_length`), components & connectivity, communities, flows/cuts (`maximum_flow`, `maximum_flow_value`, `minimum_cut`, `stoer_wagner`), cliques & cycles, DAG & spanning-tree algorithms, coloring, structure (`clustering`, `average_clustering`, `triangles`, `transitivity`, `core_number`, `is_bipartite`, `is_tree`, `is_forest`, `is_eulerian`, `has_eulerian_path`, `degree_assortativity_coefficient`, `reciprocity`, `degree_histogram`), and link prediction.
 - **Exceptions (`kerngraph.exceptions`)**: `KernGraphError`, `NetworkXError`, `NetworkXNoPath`, `NetworkXUnfeasible` — inherit from both `ValueError` and the corresponding `networkx` exceptions (when NetworkX is installed).
 
 ---
@@ -231,7 +231,7 @@ kg.load(
     mmap: bool = False,
     verify_checksum: bool = True,
     label_policy: str = "strict",
-) -> Union[IndexedGraph, CsrGraph, MmapGraph, Graph, DiGraph]
+) -> Union[IndexedGraph, CsrGraph, MmapGraph, Graph, DiGraph, MultiGraph, MultiDiGraph]
 ```
 
 - Restores `.kg` snapshots (including `__kg_meta_v2__` tuple labels, `G.graph`, `node_attrs`, and `edge_attrs` when `label_policy="strict"`). With `mmap=True`, returns `MmapGraph` with `.labels` and `.to_labelled()`.
@@ -289,7 +289,7 @@ Optional NetworkX interoperability (`pip install "kerngraph[compat]"`):
 
 ## `kerngraph.utils`
 
-- `kerngraph.__version__`: Package version string (`"0.3.0"`).
+- `kerngraph.__version__` / `importlib.metadata.version("kerngraph")`: Installed package version string (PyPI distribution `0.3.1`).
 - `kerngraph.show_versions() -> Dict[str, Optional[str]]`: Returns installed `kerngraph`, Python, OS, and optional ecosystem package versions (`numpy`, `scipy`, `pandas`, `networkx`, `plotly`, `matplotlib`, `psutil`).
 - `kerngraph.utils.get_process_rss_bytes() -> Optional[int]`: Returns current process Resident Set Size via `psutil`, Win32 `GetProcessMemoryInfo`, or `/proc/self/statm`.
 - `kerngraph.utils.estimate_dict_bytes(mapping: Any) -> int`: Shallow `sys.getsizeof` estimation for label and Python attribute containers.
