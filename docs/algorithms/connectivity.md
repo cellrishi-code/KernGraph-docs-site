@@ -1,6 +1,6 @@
 # Connectivity & Components
 
-KernGraph implements connected components, weakly connected components, and strongly connected components in `crates/kerngraph-core/src/algorithms/connectivity.rs`.
+KernGraph implements connected components, weakly connected components, strongly connected components, global & pairwise node/edge connectivity (`node_connectivity`, `edge_connectivity`), and `biconnected_components` in `crates/kerngraph-core/src/algorithms/connectivity.rs` and `structure.rs`.
 
 ## Connected Components (`connected_components`)
 
@@ -163,3 +163,29 @@ SCC: [['d'], ['c', 'b', 'a']]
 ### 9. Limitations
 
 - On a `MutableGraph` with uncompacted tombstones (`tombstone_count > 0`), `strongly_connected_components` falls back to caching adjacency lists in memory; call `G.compact()` or `G.to_csr()` first to avoid the extra copy.
+
+---
+
+## Node Connectivity, Edge Connectivity & Biconnected Components
+
+<ComplexityBadge time="O(V · E) BCC / Max-Flow Menger cuts" space="O(V + E)" graphTypes="Graph, DiGraph, IndexedGraph, CsrGraph, MmapGraph" />
+
+### 1. What They Do
+
+- `kg.node_connectivity(G, s=None, t=None)`: Minimum number of nodes whose removal disconnects `G` (global) or separates `s` from `t` (pairwise).
+- `kg.edge_connectivity(G, s=None, t=None)`: Minimum number of edges whose removal disconnects `G` (global) or separates `s` from `t` (pairwise).
+- `kg.biconnected_components(G)`: Returns the maximal biconnected subgraphs (blocks) as `List[Set[node]]` on undirected graphs using iterative Tarjan DFS.
+
+### 2. Python Example
+
+```python
+import kerngraph as kg
+
+K = kg.karate_club_graph()
+print("Global node connectivity:", kg.node_connectivity(K))
+print("Global edge connectivity:", kg.edge_connectivity(K))
+print("Pairwise node connectivity (0, 33):", kg.node_connectivity(K, 0, 33))
+
+G = kg.Graph([("a", "b"), ("b", "c"), ("a", "c"), ("c", "d"), ("d", "e"), ("e", "f"), ("d", "f")])
+print("Biconnected components:", kg.biconnected_components(G))
+```

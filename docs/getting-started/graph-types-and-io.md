@@ -2,15 +2,18 @@
 
 ## Choosing a Graph Type
 
-KernGraph provides five public graph classes in the top-level `kerngraph` namespace, all implementing the runtime-checkable `kg.GraphProtocol` and sharing the analytics, query, memory reporting, and layout interface.
+KernGraph provides seven public graph classes (`Graph`, `DiGraph`, `MultiGraph`, `MultiDiGraph`, `IndexedGraph`, `CsrGraph`, `MmapGraph`) plus the zero-copy `SubgraphView` wrapper in the top-level `kerngraph` namespace. All core graph classes implement the runtime-checkable `kg.GraphProtocol` and share the analytics, query, memory reporting, and layout interface.
 
 | Class | Direction | Node IDs | Mutability | Backing Store | Best Used For |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `kg.Graph` | Undirected | Arbitrary hashable Python objects | Mutable | Rust `MutableGraph` + Python label maps | NetworkX-style workflows with string/tuple node IDs & live views |
 | `kg.DiGraph` | Directed | Arbitrary hashable Python objects | Mutable | Rust `MutableGraph` + Python label maps | Directed workflows, DAGs, flows, citation/dependency graphs |
+| `kg.MultiGraph` | Undirected | Arbitrary hashable Python objects | Mutable (parallel edges) | Rust `MutableMultiGraph` + Python label/key maps | Multigraphs with parallel edges keyed by ints, strings, or hashable keys |
+| `kg.MultiDiGraph` | Directed | Arbitrary hashable Python objects | Mutable (parallel edges) | Rust `MutableMultiGraph` + Python label/key maps | Directed multigraphs (e.g., transport/transaction networks with parallel edges) |
 | `kg.IndexedGraph` | Configurable (`directed=bool`) | Contiguous `int` (`0..num_nodes`) | Mutable | Rust `MutableGraph` (zero Python label dicts) | Large integer-indexed graphs, array ingestion, ETL |
 | `kg.CsrGraph` | Configurable | Contiguous `int` (or mapped labels via `.to_csr()`) | Immutable | Rust `CsrGraph` (`offsets` + `destinations`) | Read-heavy analytics, traversals, queries, SciPy CSR bridge |
 | `kg.MmapGraph` | Configurable | Contiguous `int` (or `.labels` from `.kg`) | Read-only | `memmap2::Mmap` over `.kg` file | Opening static `.kg` snapshots with minimal heap allocation |
+| `kg.SubgraphView` | Mirrors base graph | Mirrors base graph | Zero-copy filtered view | Delegates to base graph (`0` extra bytes) | Dynamic node/edge predicate filtering via `G.subgraph_view(...)` |
 
 ## Constructors & Graph-Level Metadata
 
@@ -58,11 +61,39 @@ print(G.edges(["a", "d"]))
 print(G.degree("b"), G.degree["b"], list(G.degree(["a", "b"])))
 ```
 
-For directed graphs (`DiGraph`, `IndexedGraph(directed=True)`, directed `CsrGraph`/`MmapGraph`), directed views are also available:
+For directed graphs (`DiGraph`, `MultiDiGraph`, `IndexedGraph(directed=True)`, directed `CsrGraph`/`MmapGraph`), directed views are also available:
 
 - `G.predecessors(u)` and `G.successors(u)`
-- `G.in_edges` and `G.out_edges` (supporting `nbunch` and `data=True` just like `G.edges`)
+- `G.in_edges` and `G.out_edges` (supporting `nbunch` and `data=True`, plus `keys=True` on multigraphs)
 - `G.in_degree` and `G.out_degree` (`DegreeView`)
+
+## MultiGraphs (`MultiGraph`, `MultiDiGraph`) & `SubgraphView`
+
+`MultiGraph` and `MultiDiGraph` store parallel edges backed by Rust `MutableMultiGraph` (`NativeMultiGraph`) with arbitrary hashable edge keys (`int`, `str`, etc.) and live mutable `_MultiEdgeAttrProxy` views:
+
+```python
+import kerngraph as kg
+
+mg = kg.MultiGraph(name="routes")
+k0 = mg.add_edge("a", "b", weight=2.0, mode="rail")          # auto key: 0
+k1 = mg.add_edge("a", "b", key="air", weight=5.0, carrier="k9")
+print("Parallel edges:", mg.number_of_edges("a", "b"), mg.edges("a", keys=True, data=True))
+
+# Live attribute proxy mutation by edge key
+mg["a"]["b"]["air"]["delay"] = 15
+print(mg.edges["a", "b", "air"])  # {'carrier': 'k9', 'weight': 5.0, 'delay': 15}
+
+# Zero-copy filtered SubgraphView
+g = kg.Graph()
+g.add_node("a", active=True)
+g.add_node("b", active=True)
+g.add_node("c", active=False)
+g.add_edges_from([("a", "b", 2.0), ("b", "c", 3.0)])
+
+view = g.subgraph_view(filter_node=lambda n: g.nodes[n].get("active", False))
+print("View nodes:", list(view.nodes()), "Edges:", list(view.edges()), "Bytes:", view.memory_usage())
+materialized = view.copy()  # Materialize into an independent Graph/DiGraph/MultiGraph
+```
 
 ## Lifecycle & Conversion Methods
 
@@ -145,18 +176,35 @@ dests = np.array([1, 2], dtype=np.uint32)
 csr = kg.CsrGraph.from_csr_arrays(3, offsets, dests, directed=True)
 ```
 
-## Working with Weighted Graphs
+## Working with Weighted Graphs & Custom Weight Attributes
 
 Edge weights are **allocated lazily**. An unweighted graph sets `out_weights: None` (mutable) or `weights: None` (CSR), consuming **0 bytes** for edge weights. As soon as any edge is added with a weight other than `1.0`, Rust allocates weight storage and backfills `1.0` for previously inserted edges.
 
-- `add_edge(u, v, weight=...)` updates the weight if edge `(u, v)` already exists.
-- `dijkstra` and weighted `betweenness_centrality` clamp negative weights with `.max(0.0)`. Use `bellman_ford(source)` when edges may have negative weights; it raises `ValueError` if a reachable negative-weight cycle exists.
+- `add_edge(u, v, weight=...)` updates the weight if edge `(u, v)` already exists (or on `MultiGraph`, adds a new parallel edge unless an existing `key=` is passed).
+- Functional algorithms (`shortest_path`, `shortest_path_length`, `dijkstra_path`, `astar_path`, `bellman_ford`, `floyd_warshall`, `k_shortest_paths`, `pagerank`, `betweenness_centrality`, `louvain_communities`, `modularity`, `minimum_spanning_tree`, `maximum_spanning_tree`, `maximum_flow`, `stoer_wagner`, etc.) accept custom edge attribute names via `weight="cost"` (or `capacity="..."` for `maximum_flow`) on labelled graphs—for example, `kg.shortest_path(G, "s", "t", weight="cost")`.
+- `dijkstra` and weighted `betweenness_centrality` clamp negative weights with `.max(0.0)`. Use `bellman_ford(source)` or `floyd_warshall()` when edges may have negative weights, and `negative_edge_cycle(G)` to test for reachable negative cycles.
+
+## NetworkX Backend Dispatch & Exceptions
+
+KernGraph registers a NetworkX backend entry point (`kerngraph.backend:BackendInterface` under `networkx.backends`), allowing standard NetworkX functions to dispatch directly to KernGraph's Rust engine without rewriting existing NetworkX scripts:
+
+```python
+import networkx as nx
+import kerngraph as kg
+
+G_nx = nx.karate_club_graph()
+pr = nx.pagerank(G_nx, backend="kerngraph")
+conn = nx.node_connectivity(G_nx, backend="kerngraph")
+cliques = nx.find_cliques(G_nx, backend="kerngraph")
+```
+
+KernGraph also exposes `kg.KernGraphError`, `kg.NetworkXError`, `kg.NetworkXNoPath`, and `kg.NetworkXUnfeasible`, which inherit from **both** `ValueError` and the corresponding `networkx` exception classes (when NetworkX is installed), so both `except ValueError:` and `except nx.NetworkXNoPath:` work seamlessly.
 
 ## File Formats & PyData Interoperability
 
 KernGraph supports binary `.kg` snapshots plus standard graph exchange formats and DataFrame/sparse matrix bridges:
 
-<KgTabs :tabs="[{ id: 'kg', label: 'Binary .kg & Mmap' }, { id: 'text', label: 'GraphML / EdgeList / CSV / JSON' }, { id: 'pydata', label: 'Pandas / Polars / Arrow / SciPy' }]">
+<KgTabs :tabs="[{ id: 'kg', label: 'Binary .kg & Mmap' }, { id: 'text', label: 'GraphML / GEXF / GML / Pajek / JSON' }, { id: 'pydata', label: 'Pandas / Polars / Arrow / SciPy' }]">
 <template #kg>
 
 ```python
@@ -189,9 +237,22 @@ G = kg.DiGraph()
 G.add_node("alice", age=31, active=True)
 G.add_edge("alice", "bob", weight=3.5, rel="mentor")
 
-# GraphML (preserves typed node & edge attributes)
+# GraphML, GEXF, GML & Pajek (preserves attributes & formats)
 kg.write_graphml(G, "team.graphml")
 G_xml = kg.read_graphml("team.graphml")
+
+kg.write_gexf(G, "team.gexf")
+G_gexf = kg.read_gexf("team.gexf")
+
+kg.write_gml(G, "team.gml")
+G_gml = kg.read_gml("team.gml")
+
+kg.write_pajek(G, "team.net")
+G_pajek = kg.read_pajek("team.net")
+
+# NetworkX-compatible node-link JSON dict
+nl = kg.node_link_data(G)
+G_nl = kg.node_link_graph(nl)
 
 # EdgeList
 kg.write_edgelist(G, "team.edgelist", data=True)

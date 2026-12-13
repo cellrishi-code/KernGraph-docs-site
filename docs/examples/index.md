@@ -1,6 +1,6 @@
 # Examples &amp; Tutorials
 
-All examples below use the `kerngraph` `v0.3.0` API and can be run directly in Python. The first ten cover core workflows; **Examples 11–22** demonstrate every new algorithm, view, persistence, query, visualization, and PyData improvement introduced in `v0.2.0`–`v0.3.0`.
+All examples below use the `kerngraph` `v0.3.0` API and can be run directly in Python. The first ten cover core workflows; **Examples 11–31** demonstrate every new algorithm, multigraph, zero-copy view, NetworkX backend dispatch, persistence, query, generator, spectral matrix, and file I/O capability in `v0.2.0`–`v0.3.0`.
 
 ## Core Workflow Examples
 
@@ -484,4 +484,251 @@ with tempfile.TemporaryDirectory() as td:
     kg.write_graphml(G, xml_path)
     G_xml = kg.read_graphml(xml_path)
     print("GraphML restored attrs:", G_xml.nodes["a"], G_xml.edges["a", "b"])
+```
+
+### 23. `MultiGraph` &amp; `MultiDiGraph` (Keyed Parallel Edges, Persistence &amp; NetworkX Compat)
+
+```python
+import tempfile
+from pathlib import Path
+import kerngraph as kg
+
+mg = kg.MultiGraph(name="routes")
+k0 = mg.add_edge("a", "b", weight=2.0, mode="rail")
+k1 = mg.add_edge("a", "b", key="air", weight=5.0, carrier="k9")
+print("Keys:", k0, k1, "Parallel count:", mg.number_of_edges("a", "b"))
+
+# Live mutable attribute proxy on a specific edge key
+mg["a"]["b"]["air"]["delay"] = 15
+print("All (a, b) edge data:", mg.get_edge_data("a", "b"))
+print("Single key attr:", mg.edges["a", "b", "air"])
+
+# Persist to .kg (preserving labels, string edge keys, and attrs)
+with tempfile.TemporaryDirectory() as td:
+    snap = Path(td) / "multi.kg"
+    mg.save(snap)
+    loaded = kg.load(snap)
+    print("Loaded type:", type(loaded).__name__, "Carrier:", loaded.edges["a", "b", "air"]["carrier"])
+
+# MultiDiGraph in-edges, reverse, and NetworkX conversion
+mdg = kg.MultiDiGraph()
+mdg.add_edge("x", "y", key="k1", weight=3.0)
+mdg.add_edge("x", "y", key="k2", weight=7.0)
+print("In-edges with keys:", mdg.in_edges("y", keys=True))
+rev = mdg.reverse()
+print("Reversed has k2:", rev.has_edge("y", "x", key="k2"))
+
+nx_mdg = kg.compat.to_networkx(mdg)
+back = kg.compat.from_networkx(nx_mdg)
+print("Round-trip weight:", back.edge_weight("x", "y", key="k2"))
+```
+
+### 24. Zero-Copy Filtered `SubgraphView`
+
+```python
+import kerngraph as kg
+
+G = kg.Graph()
+G.add_node("a", active=True)
+G.add_node("b", active=True)
+G.add_node("c", active=False)
+G.add_edges_from([("a", "b", 2.0), ("b", "c", 3.0), ("a", "c", 4.0)])
+
+view = G.subgraph_view(filter_node=lambda n: G.nodes[n].get("active", False))
+print("Filtered nodes:", list(view.nodes()), "Edges:", list(view.edges()))
+print("Zero-copy memory_usage:", view.memory_usage())
+print("Edge weight a-b:", view["a"]["b"]["weight"])
+
+materialized = view.copy()
+print("Materialized type:", type(materialized).__name__, "Nodes:", materialized.num_nodes)
+```
+
+### 25. NetworkX Backend Dispatch (`backend="kerngraph"`), Custom Weight Attrs &amp; Exceptions
+
+```python
+import networkx as nx
+import kerngraph as kg
+
+# 1. Direct NetworkX backend dispatch into KernGraph's Rust engine
+nx_k = nx.karate_club_graph()
+pr = nx.pagerank(nx_k, backend="kerngraph")
+conn = nx.node_connectivity(nx_k, backend="kerngraph")
+cliques = nx.find_cliques(nx_k, backend="kerngraph")
+print("Backend PR top:", max(pr, key=pr.get), "Connectivity:", conn, "Cliques:", len(cliques))
+
+# 2. Custom edge weight attribute names on labelled graphs
+G = kg.Graph()
+G.add_edge("s", "a", cost=1.0, weight=100.0)
+G.add_edge("a", "t", cost=1.0, weight=100.0)
+G.add_edge("s", "t", cost=10.0, weight=1.0)
+G.add_node("isolated")
+
+print("By cost:", kg.shortest_path(G, "s", "t", weight="cost"))
+print("By weight:", kg.shortest_path(G, "s", "t", weight="weight"))
+
+# 3. Exceptions compatible with both ValueError and NetworkX exception types
+try:
+    kg.shortest_path(G, "s", "isolated")
+except kg.NetworkXNoPath as err:
+    print("Caught NetworkXNoPath (also ValueError & nx.NetworkXNoPath):", isinstance(err, nx.NetworkXNoPath))
+
+try:
+    kg.topological_sort(kg.DiGraph([("a", "b"), ("b", "a")]))
+except kg.NetworkXUnfeasible as err:
+    print("Caught NetworkXUnfeasible:", isinstance(err, nx.NetworkXUnfeasible))
+```
+
+### 26. A* Heuristic Search, Floyd-Warshall, Negative Cycles, All Shortest Paths &amp; Eccentricity
+
+```python
+import math
+import kerngraph as kg
+
+coords = {"a": (0.0, 0.0), "b": (1.0, 0.0), "c": (2.0, 0.0), "d": (1.0, 1.0)}
+G = kg.Graph([("a", "b", 1.0), ("b", "c", 1.0), ("b", "d", 1.0), ("d", "c", 1.5)])
+
+def euclid(u, v):
+    x1, y1 = coords[u]
+    x2, y2 = coords[v]
+    return math.hypot(x1 - x2, y1 - y2)
+
+print("A* path:", kg.astar_path(G, "a", "c", heuristic=euclid))
+print("A* length:", kg.astar_path_length(G, "a", "c", heuristic=euclid))
+print("Eccentricities:", kg.eccentricity(G))
+print("Center:", kg.center(G), "Periphery:", kg.periphery(G))
+
+D = kg.DiGraph([("a", "b", 1.0), ("a", "c", 1.0), ("b", "d", 1.0), ("c", "d", 1.0), ("b", "c", 0.5)])
+print("All shortest paths a->d:", kg.all_shortest_paths(D, "a", "d"))
+print("Negative cycle:", kg.negative_edge_cycle(D))
+fw = kg.floyd_warshall(D)
+print("Floyd-Warshall a->d:", fw["a"]["d"])
+```
+
+### 27. Cliques, Independent Sets, Cycle Bases, Simple Cycles &amp; DSATUR Coloring
+
+```python
+import kerngraph as kg
+
+G = kg.Graph([("a", "b"), ("b", "c"), ("a", "c"), ("c", "d"), ("d", "e"), ("e", "f"), ("d", "f")])
+print("Maximal cliques:", kg.find_cliques(G))
+print("Clique number:", kg.graph_clique_number(G))
+print("Maximal independent set (seed 'a'):", kg.maximal_independent_set(G, nodes=["a"]))
+print("Cycle basis:", kg.cycle_basis(G))
+print("Find cycle:", kg.find_cycle(G))
+
+D = kg.DiGraph([("a", "b"), ("b", "a"), ("b", "c"), ("c", "d"), ("d", "b")])
+print("Directed simple cycles:", kg.simple_cycles(D))
+
+K = kg.karate_club_graph()
+dsatur = kg.greedy_color(K, strategy="dsatur")
+print("DSATUR color count:", len(set(dsatur.values())))
+```
+
+### 28. Max-Flow Dict, Stoer-Wagner Global Min-Cut, Connectivity, Biconnected, Matching &amp; Modularity
+
+```python
+import kerngraph as kg
+
+D = kg.DiGraph([("s", "a", 10.0), ("s", "b", 5.0), ("a", "b", 15.0), ("a", "t", 10.0), ("b", "t", 10.0)])
+flow_val, flow_dict = kg.maximum_flow(D, "s", "t")
+print("Max flow:", flow_val, "From s:", flow_dict["s"])
+
+K = kg.karate_club_graph()
+sw_val, (p1, p2) = kg.stoer_wagner(K)
+print("Stoer-Wagner global min-cut:", sw_val, "Partition sizes:", len(p1), len(p2))
+print("Node connectivity:", kg.node_connectivity(K), "Edge connectivity:", kg.edge_connectivity(K))
+print("Biconnected blocks:", len(kg.biconnected_components(K)))
+print("Maximal matching edges:", len(kg.maximal_matching(K)))
+
+comms = kg.louvain_communities(K)
+print("Multi-level Louvain communities:", len(comms), "Modularity:", round(kg.modularity(K, comms), 4))
+```
+
+### 29. Maximum Spanning Tree, Traversal Trees, *k*-Core, Bipartite Projections &amp; Spectral Matrices
+
+```python
+import kerngraph as kg
+
+# Maximum spanning tree
+G = kg.Graph([("a", "b", 1.0), ("b", "c", 5.0), ("a", "c", 3.0)])
+max_st = kg.maximum_spanning_tree(G)
+print("Max spanning tree weight:", sum(w for _, _, w in max_st.edges(weights=True)))
+
+# Traversal trees, k-core, k-shell, assortativity, reciprocity, degree histogram
+K = kg.karate_club_graph()
+bt = kg.bfs_tree(K, 0)
+dt = kg.dfs_tree(K, 0)
+print("BFS tree edges:", bt.num_edges, "DFS tree edges:", dt.num_edges)
+print("4-core nodes:", kg.k_core(K, k=4).num_nodes, "4-shell nodes:", kg.k_shell(K, k=4).num_nodes)
+print("Assortativity:", round(kg.degree_assortativity_coefficient(K), 4))
+print("Degree histogram[:5]:", kg.degree_histogram(K)[:5])
+
+D = kg.DiGraph([("a", "b"), ("b", "a"), ("b", "c")])
+print("Reciprocity:", round(kg.reciprocity(D), 4))
+
+# Bipartite sets & weighted projection
+bp = kg.Graph([("u1", "v1"), ("u1", "v2"), ("u2", "v1"), ("u2", "v3")])
+s0, s1 = kg.bipartite_sets(bp)
+proj = kg.bipartite_weighted_projected_graph(bp, ["u1", "u2"])
+print("Bipartite sets:", s0, s1, "Projected weight:", proj.edge_weight("u1", "u2"))
+
+# Spectral matrices & algebraic connectivity (Fiedler value)
+A = kg.adjacency_matrix(K)
+L = kg.laplacian_matrix(K)
+Ln = kg.normalized_laplacian_matrix(K)
+print("Matrices:", A.shape, L.shape, Ln.shape, "Algebraic connectivity:", round(kg.algebraic_connectivity(K), 5))
+```
+
+### 30. Classic &amp; Random Pure-Rust Generators
+
+```python
+import kerngraph as kg
+
+# Classic deterministic structures
+hc = kg.hypercube_graph(4)
+lad = kg.ladder_graph(5)
+wh = kg.wheel_graph(7)
+bb = kg.barbell_graph(4, 3)
+lol = kg.lollipop_graph(4, 3)
+bt = kg.balanced_tree(2, 3)
+pet = kg.petersen_graph()
+print("Hypercube:", hc.num_nodes, "Petersen:", pet.num_nodes, pet.num_edges, "Balanced tree:", bt.num_nodes)
+
+# Random models
+cm = kg.configuration_model([3, 3, 2, 2], seed=7)  # MultiGraph
+ed = kg.expected_degree_graph([3.0, 3.0, 2.0, 2.0, 2.0], seed=7)
+rr = kg.random_regular_graph(3, 10, seed=7)
+plc = kg.powerlaw_cluster_graph(25, 3, 0.5, seed=7)
+gnp = kg.fast_gnp_random_graph(30, 0.2, seed=7)
+print("Config model type:", type(cm).__name__, "Regular edges:", rr.num_edges, "Holme-Kim edges:", plc.num_edges)
+```
+
+### 31. Node-Link JSON, GEXF, GML &amp; Pajek Round-Trip I/O
+
+```python
+import tempfile
+from pathlib import Path
+import kerngraph as kg
+
+D = kg.DiGraph(project="kerngraph")
+D.add_node("alice", role="lead")
+D.add_node("bob", role="dev")
+D.add_edge("alice", "bob", weight=2.5, rel="mentor")
+
+# Node-link JSON dictionary (also works for MultiGraph / MultiDiGraph)
+nl = kg.node_link_data(D)
+D_nl = kg.node_link_graph(nl)
+print("node_link restored:", D_nl.nodes["alice"], D_nl.edges["alice", "bob"])
+
+with tempfile.TemporaryDirectory() as td:
+    p = Path(td)
+    kg.write_gexf(D, p / "net.gexf")
+    D_gexf = kg.read_gexf(p / "net.gexf")
+
+    kg.write_gml(D, p / "net.gml")
+    D_gml = kg.read_gml(p / "net.gml")
+
+    kg.write_pajek(D, p / "net.net")
+    D_pajek = kg.read_pajek(p / "net.net")
+    print("GEXF/GML/Pajek edges:", D_gexf.num_edges, D_gml.num_edges, D_pajek.num_edges)
 ```

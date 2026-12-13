@@ -1,12 +1,14 @@
 # Graph Generators &amp; Operators
 
-KernGraph implements **11 pure-Rust graph generators** (`crates/kerngraph-core/src/generators/mod.rs`) using an internal SplitMix64 PRNG (zero external RNG dependencies) and **graph algebra operators** (`crates/kerngraph-core/src/algorithms/operators.rs` and `python/kerngraph/algorithms.py`).
+KernGraph implements **22 pure-Rust graph generators (24 exported names)** (`crates/kerngraph-core/src/generators/mod.rs`) using an internal SplitMix64 PRNG (zero external RNG dependencies) and **graph algebra operators** (`crates/kerngraph-core/src/algorithms/operators.rs` and `python/kerngraph/algorithms.py`).
 
 ## Rust Graph Generators (`python/kerngraph/generators.py`)
 
-Every generator supports:
+Every simple-graph generator supports:
 - `as_labelled: bool = True` — returns `Graph`/`DiGraph` by default, or `IndexedGraph` when `as_labelled=False` (eliminating Python label tables for large generated graphs).
-- `create_using: Optional[Type] = None` — instantiate directly as `kg.Graph`, `kg.DiGraph`, `kg.IndexedGraph`, or `kg.CsrGraph`.
+- `create_using: Optional[Type] = None` — instantiate directly as `kg.Graph`, `kg.DiGraph`, `kg.IndexedGraph`, or `kg.CsrGraph` (`configuration_model` defaults to `kg.MultiGraph`).
+
+### Classic &amp; Deterministic Generators
 
 | Generator | Description &amp; Complexity |
 | :--- | :--- |
@@ -15,12 +17,28 @@ Every generator supports:
 | `path_graph(n, directed=False, ...)` | Path $P_n$ ($O(n)$). |
 | `star_graph(n, ...)` | Star with $n + 1$ nodes, center `0` connected to `1..=n` ($O(n)$). |
 | `grid_2d_graph(m, n, periodic=False, ...)` | $m \times n$ 2D lattice with row-major IDs `r * n + c` ($O(mn)$). |
+| `hypercube_graph(n, ...)` | $n$-dimensional hypercube graph with $2^n$ nodes and $n \cdot 2^{n-1}$ edges. |
+| `ladder_graph(n, ...)` | Ladder graph of length $n$ ($2n$ nodes, $3n - 2$ edges). |
+| `wheel_graph(n, ...)` | Wheel graph with $n$ nodes (hub `0` connected to $C_{n-1}$). |
+| `barbell_graph(m1, m2, ...)` | Two $K_{m1}$ cliques connected by a path of $m_2$ nodes. |
+| `lollipop_graph(m, n, ...)` | Complete graph $K_m$ joined to a path of $n$ nodes. |
+| `balanced_tree(r, h, ...)` | Perfectly balanced $r$-ary tree of height $h$. |
+| `petersen_graph(...)` | Classic 3-regular Petersen graph (`10` nodes, `15` edges). |
+| `karate_club_graph(...)` | Classic Zachary's Karate Club graph (`34` nodes, `78` undirected edges). |
+
+### Random Graph Models
+
+| Generator | Description &amp; Complexity |
+| :--- | :--- |
 | `erdos_renyi_graph(n, p, seed=42, directed=False, ...)` | Batagelj-Brandes geometric-skip $G(n, p)$ in **$O(n + m)$ expected time** (aliases: `fast_gnp_random_graph`, `gnp_random_graph`). |
 | `gnm_random_graph(n, m, seed=42, directed=False, ...)` | Exact $m$-edge random graph $G(n, m)$ ($O(m)$). |
 | `barabasi_albert_graph(n, m, seed=42, ...)` | Scale-free preferential attachment ($1 \le m < n$). |
 | `watts_strogatz_graph(n, k, p, seed=42, ...)` | Small-world ring lattice rewiring ($k < n$). |
 | `stochastic_block_model(sizes, p, seed=42, directed=False, ...)` | Community-structured random graph from block sizes and probability matrix `p`. |
-| `karate_club_graph(...)` | Classic Zachary's Karate Club graph (`34` nodes, `78` undirected edges). |
+| `configuration_model(deg_sequence, seed=42, create_using=None)` | Random multigraph (`MultiGraph` by default) matching exact degree sequence `deg_sequence`. |
+| `expected_degree_graph(w, seed=42, selfloops=False, ...)` | Chung-Lu random graph with expected node degrees `w`. |
+| `random_regular_graph(d, n, seed=42, ...)` | Random $d$-regular graph on $n$ nodes ($dn$ even, $d < n$). |
+| `powerlaw_cluster_graph(n, m, p, seed=42, ...)` | Holme-Kim scale-free network with triad formation probability `p`. |
 
 ### Generator Examples
 
@@ -35,9 +53,17 @@ ba_csr = kg.barabasi_albert_graph(500, 3, seed=1, create_using=kg.CsrGraph)
 ws_idx = kg.watts_strogatz_graph(200, 4, 0.2, seed=1, create_using=kg.IndexedGraph)
 kc_di  = kg.karate_club_graph(create_using=kg.DiGraph)
 
-# 3. Stochastic block model with 2 dense communities
+# 3. Classic structures
+hc = kg.hypercube_graph(4)      # 16 nodes, 32 edges
+pet = kg.petersen_graph()       # 10 nodes, 15 edges
+tree = kg.balanced_tree(2, 3)   # 15 nodes, 14 edges
+
+# 4. Random models (multigraph configuration model, Chung-Lu, regular, Holme-Kim)
+cm = kg.configuration_model([3, 3, 2, 2], seed=7)  # returns kg.MultiGraph
+rr = kg.random_regular_graph(3, 10, seed=7)
+plc = kg.powerlaw_cluster_graph(25, 3, 0.5, seed=7)
 sbm = kg.stochastic_block_model([20, 20], [[0.6, 0.02], [0.02, 0.6]], seed=7)
-print("SBM edges:", sbm.num_edges, "BA CSR bytes:", ba_csr.memory_usage())
+print("Hypercube:", hc.num_nodes, "CM type:", type(cm).__name__, "SBM edges:", sbm.num_edges)
 ```
 
 ---

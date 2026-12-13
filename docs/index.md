@@ -15,7 +15,7 @@ description: KernGraph — A memory-efficient graph computing engine for Python,
     </div>
     <h1 class="kg-hero-title">KernGraph — A memory-efficient graph computing engine for Python, powered by Rust.</h1>
     <p class="kg-hero-subtitle">
-      KernGraph stores graph topology in compact 32-bit Rust buffers and executes 60+ graph algorithms, declarative queries, binary persistence, PyData interop, and interactive layouts in compiled native code while releasing the Python GIL.
+      KernGraph stores graph topology in compact 32-bit Rust buffers and executes 100+ graph algorithms, multigraphs, zero-copy views, NetworkX backend dispatch, declarative queries, binary persistence, PyData interop, and interactive layouts in compiled native code while releasing the Python GIL.
     </p>
     <div class="kg-hero-actions">
       <a class="kg-btn-primary" href="/getting-started/">Get started</a>
@@ -93,16 +93,16 @@ print(res.to_dicts())
     <h2 class="kg-section-title">Core capabilities</h2>
     <div class="kg-index">
       <div class="kg-entry">
-        <h3>Dual storage &amp; live views</h3>
+        <h3>Simple, Multi &amp; zero-copy views</h3>
         <p>
-          Build dynamically in <code>Graph</code>, <code>DiGraph</code>, or <code>IndexedGraph</code> with live NetworkX-compatible views (<code>G.nodes</code>, <code>G.edges</code>, <code>G.adj</code>, <code>G.degree</code>), tombstone compaction, and immutable <code>CsrGraph</code> arrays.
+          Build dynamically in <code>Graph</code>, <code>DiGraph</code>, <code>MultiGraph</code>, <code>MultiDiGraph</code>, or <code>IndexedGraph</code> with live NetworkX-compatible views (<code>G.nodes</code>, <code>G.edges</code>, <code>G.adj</code>, <code>G.degree</code>), lazy <code>SubgraphView</code> filtering, tombstone compaction, and immutable <code>CsrGraph</code> arrays.
         </p>
         <a class="kg-entry-link" href="/getting-started/graph-types-and-io">Graph types, views &amp; I/O</a>
       </div>
       <div class="kg-entry">
-        <h3>60+ native Rust algorithms</h3>
+        <h3>100+ native Rust algorithms &amp; NX backend</h3>
         <p>
-          Bidirectional BFS, Yen’s <em>k</em>-shortest paths, HITS, Eigenvector, Katz, Harmonic &amp; Edge Betweenness centrality, Louvain &amp; Label Propagation communities, Dinic max-flow / min-cut, Hopcroft-Karp matching, link prediction, graph coloring, Eulerian circuits, and 11 Rust generators.
+          Bidirectional BFS, A*, Floyd-Warshall, Yen’s <em>k</em>-shortest paths, Bron-Kerbosch cliques, Johnson simple cycles, HITS/Eigenvector/Katz/Harmonic/Edge-Betweenness, multi-level Louvain, Dinic max-flow / Stoer-Wagner min-cut, spectral matrices, 22 Rust generators, and <code>backend="kerngraph"</code> dispatch in NetworkX.
         </p>
         <a class="kg-entry-link" href="/algorithms/">Algorithms reference</a>
       </div>
@@ -121,9 +121,9 @@ print(res.to_dicts())
         <a class="kg-entry-link" href="/persistence/">Persistence and WAL</a>
       </div>
       <div class="kg-entry">
-        <h3>PyData, GraphML &amp; NetworkX I/O</h3>
+        <h3>PyData, Exchange Formats &amp; NetworkX I/O</h3>
         <p>
-          Zero-loop SciPy CSR bridge, vectorized Pandas, Polars, and PyArrow edge-list adapters, attribute-aware GraphML, EdgeList, CSV/JSON I/O, and <code>kerngraph.compat</code> NetworkX conversion.
+          Zero-loop SciPy CSR bridge, vectorized Pandas, Polars, and PyArrow edge-list adapters, GraphML, GEXF, GML, Pajek, <code>node_link_data</code>, EdgeList, CSV/JSON I/O, and <code>kerngraph.compat</code> conversion (including multigraphs).
         </p>
         <a class="kg-entry-link" href="/api/#interoperability-and-file-i-o">Interop &amp; I/O API</a>
       </div>

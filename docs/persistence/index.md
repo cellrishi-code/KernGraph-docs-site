@@ -14,7 +14,7 @@ Every `.kg` file begins with a fixed 48-byte little-endian header:
 | :--- | :--- | :--- | :--- |
 | `0..8` | 8 B | `magic` | ASCII `"KERNGRPH"` (`KG_MAGIC`) |
 | `8..12` | 4 B | `version` | Format version `u32` (currently `1` / `KG_VERSION`) |
-| `12..16` | 4 B | `flags` | Bitmask: `1<<0` directed, `1<<1` weighted, `1<<2` CSR origin, `1<<3` has_labels, `1<<4` has_node_props, `1<<5` has_alive_mask |
+| `12..16` | 4 B | `flags` | Bitmask: `1<<0` directed, `1<<1` weighted, `1<<2` CSR origin, `1<<3` has_labels, `1<<4` has_node_props, `1<<5` has_alive_mask, `1<<6` multigraph (`FLAG_MULTIGRAPH`) |
 | `16..24` | 8 B | `num_nodes` | Node capacity `u64` |
 | `24..32` | 8 B | `num_edges` | Logical edge count `u64` |
 | `32..40` | 8 B | `metadata_len` | Byte length of UTF-8 JSON metadata string `u64` |
@@ -67,10 +67,10 @@ loaded_csr = kg.load("net_csr.kg")
 assert isinstance(loaded_csr, kg.CsrGraph)
 ```
 
-### `label_policy` Options & Attribute Persistence (`__kg_meta_v2__`)
+### `label_policy` Options, Metadata v2 (`__kg_meta_v2__`) & MultiGraph Persistence
 
-- `"strict"` (default): Serializes `_id_to_label` (including tuples via `__kg_tuple__` encoding) and—when present—the `__kg_meta_v2__` envelope containing `graph_attrs` (`G.graph`), `node_attrs`, and `edge_attrs` as JSON UTF-8. Non-JSON-serializable custom Python objects raise `TypeError` on `save()`. On `load()`, labels and all graph/node/edge attributes are restored into `Graph`, `DiGraph`, or labelled `CsrGraph`.
-- `"omit"`: Omits Python node labels and Python attribute dicts from the `.kg` file (or ignores stored labels on `load()`). Topology and `TypedPropertyStore` are still saved/loaded, restoring an `IndexedGraph` (for mutable snapshots) or unlabelled `CsrGraph`.
+- `"strict"` (default): Serializes `_id_to_label` (including tuples via `__kg_tuple__` encoding) and—when present—the `__kg_meta_v2__` envelope containing `graph_attrs` (`G.graph`), `node_attrs`, `edge_attrs`, plus multigraph `multi_edge_attrs` and `multi_key_map` (preserving arbitrary string/int edge keys) as JSON UTF-8. Non-JSON-serializable custom Python objects raise `TypeError` on `save()`. On `load()`, labels, edge keys, and all graph/node/edge attributes are restored into `Graph`, `DiGraph`, `MultiGraph`, `MultiDiGraph`, or labelled `CsrGraph`.
+- `"omit"`: Omits Python node labels and Python attribute dicts from the `.kg` file (or ignores stored labels on `load()`). Topology and `TypedPropertyStore` are still saved/loaded, restoring an `IndexedGraph` (for mutable simple snapshots), integer-labelled `MultiGraph` / `MultiDiGraph` (when `FLAG_MULTIGRAPH` is set), or unlabelled `CsrGraph`.
 
 ```python
 g = kg.DiGraph(project="kerngraph")
@@ -82,6 +82,15 @@ restored = kg.load("labelled.kg")
 assert restored.graph["project"] == "kerngraph"
 assert restored.nodes[(0, 0)]["kind"] == "origin"
 assert restored.edges[(0, 0), (0, 1)]["label"] == "step"
+
+# MultiGraph / MultiDiGraph round-trip preserving string edge keys & attrs
+mg = kg.MultiGraph(name="routes")
+mg.add_edge("a", "b", key="rail", weight=2.0)
+mg.add_edge("a", "b", key="air", weight=5.0, carrier="k9")
+mg.save("multi.kg")
+mg_restored = kg.load("multi.kg")
+assert isinstance(mg_restored, kg.MultiGraph)
+assert mg_restored.edges["a", "b", "air"]["carrier"] == "k9"
 ```
 
 ## Memory-Mapped Loading (`mmap=True`)
@@ -156,11 +165,37 @@ with g.transaction(wal_path="graph.wal") as tx:
 - **Full graph clone on commit**: Because `commit()` validates operations against `self.graph.clone()`, each non-empty commit temporarily requires memory for a second copy of the `MutableGraph`.
 - **Labelled WAL replay**: `replay_wal` is exposed on `IndexedGraph` (operating on integer `NodeId`s recorded in the WAL); `Graph` / `DiGraph` Python label tables are not persisted inside WAL frames.
 
-## Text & Exchange Formats (GraphML, EdgeList, CSV, JSON)
+## Text & Exchange Formats (GraphML, GEXF, GML, Pajek, EdgeList, CSV, JSON)
 
 Beyond binary `.kg` snapshots, KernGraph provides native Rust and attribute-aware Python readers/writers:
 
 - **GraphML**: `kg.write_graphml(G, path)` / `kg.read_graphml(path, nodetype=None)` — uses a fast Rust path when no extra attributes are present and preserves typed `int`/`long`/`float`/`double`/`boolean`/`string` node and edge attributes automatically.
+- **GEXF 1.2**: `kg.write_gexf(G, path)` / `kg.read_gexf(path, nodetype=None)` — fast Rust writer (`export_gexf`) when no extra attributes are present; attribute-preserving XML writer/reader for `Graph` and `DiGraph`.
+- **GML**: `kg.write_gml(G, path)` / `kg.read_gml(path, label="label")` — supports `Graph`, `DiGraph`, `MultiGraph`, and `MultiDiGraph` with node/edge attributes and NetworkX compatibility.
+- **Pajek (`.net`)**: `kg.write_pajek(G, path)` / `kg.read_pajek(path, nodetype=None)` — backed by Rust `export_pajek` and `import_pajek_native`.
+- **Node-Link JSON Dicts**: `kg.node_link_data(G, edges="links")` / `kg.node_link_graph(data, directed=None, multigraph=None)` — serializes and reconstructs `Graph`, `DiGraph`, `MultiGraph`, and `MultiDiGraph` with full NetworkX `node_link_graph` interoperability.
 - **EdgeList**: `kg.write_edgelist(G, path, data=True)` / `kg.read_edgelist(path, directed=False, nodetype=None, as_labelled=True)` — whitespace-delimited `u v [weight]` files skipping `#` comments.
 - **CSV**: `G.to_csv(path, header=True)` / `kg.from_csv(path, directed=False, has_header=True, as_labelled=None)` — fast Rust integer ingestion with automatic labelled string fallback.
 - **JSON**: `G.to_json(path)` / `kg.from_json(path)` — numeric CSR fast path or node-link JSON preserving `directed`, `graph` metadata, tuple labels, `node_attrs`, and `edge_attrs`.
+
+```python
+import kerngraph as kg
+
+D = kg.DiGraph(project="kerngraph")
+D.add_node("alice", role="lead")
+D.add_edge("alice", "bob", weight=2.5, rel="mentor")
+
+# Node-link dict round-trip
+nl = kg.node_link_data(D)
+D_nl = kg.node_link_graph(nl)
+
+# GEXF, GML, and Pajek round-trips
+kg.write_gexf(D, "team.gexf")
+D_gexf = kg.read_gexf("team.gexf")
+
+kg.write_gml(D, "team.gml")
+D_gml = kg.read_gml("team.gml")
+
+kg.write_pajek(D, "team.net")
+D_pajek = kg.read_pajek("team.net")
+```

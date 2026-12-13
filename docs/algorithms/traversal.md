@@ -79,7 +79,7 @@ Parents: {'A': None, 'B': 'A', 'C': 'A', 'D': 'B', 'E': 'C'}
 
 Explores as far as possible along each branch from `source` before backtracking, returning both the visitation `order` and the DFS spanning-tree `parents` across all graph types (`Graph`, `DiGraph`, `IndexedGraph`, `CsrGraph`, and `MmapGraph`).
 
-For NetworkX-style edge iteration, you can also use `kg.bfs_edges(G, source)` and `kg.dfs_edges(G, source)`, which reconstruct exact branching tree edges from `parents`.
+For NetworkX-style edge iteration and tree construction, you can also use `kg.bfs_edges(G, source)`, `kg.dfs_edges(G, source)`, `kg.bfs_tree(G, source)`, and `kg.dfs_tree(G, source)`, which reconstruct exact branching tree edges from `parents` (and return a directed `DiGraph` spanning tree for `bfs_tree` / `dfs_tree`).
 
 ### 2. Conceptual Explanation
 
@@ -119,6 +119,11 @@ print("Order:", res["order"])
 print("Parents:", res["parents"])
 print("DFS tree edges:", kg.dfs_edges(G, "root"))
 print("BFS tree edges:", kg.bfs_edges(G, "root"))
+
+bt = kg.bfs_tree(G, "root")
+dt = kg.dfs_tree(G, "root")
+print("BFS tree DiGraph edges:", bt.edges())
+print("DFS tree DiGraph edges:", dt.edges())
 ```
 
 ### 7. Expected Output
@@ -127,7 +132,9 @@ print("BFS tree edges:", kg.bfs_edges(G, "root"))
 Order: ['root', 'a', 'b', 'c']
 Parents: {'root': None, 'a': 'root', 'b': 'a', 'c': 'root'}
 DFS tree edges: [('root', 'a'), ('a', 'b'), ('root', 'c')]
-BFS tree edges: [('root', 'a'), ('root', 'c'), ('a', 'b')]
+BFS tree edges: [('root', 'a'), ('a', 'b'), ('root', 'c')]
+BFS tree DiGraph edges: [('root', 'a'), ('root', 'c'), ('a', 'b')]
+DFS tree DiGraph edges: [('root', 'a'), ('root', 'c'), ('a', 'b')]
 ```
 
 *(Note: on `IndexedGraph` / `CsrGraph` / `MmapGraph`, `parents` is a `list` indexed by `NodeId` with `None` for the root or unvisited nodes.)*

@@ -9,7 +9,11 @@ A graph $G = (V, E)$ models pairwise relationships between entities:
 - **Nodes (vertices)** $V$: discrete entities indexed internally by dense 32-bit unsigned integers `NodeId(u32)` in `0..node_capacity()`.
 - **Edges (links)** $E$: connections $(u, v)$ between nodes, optionally carrying an `f64` scalar weight.
 
-KernGraph assumes a **simple graph** model per direction: `MutableGraph` deduplicates parallel edges during bulk insertion (`add_edges_from`) and updates weights in place on `add_edge(u, v, weight)` when `(u, v)` already exists. Self-loops `(u, u)` are permitted and counted once in `edge_count()`.
+KernGraph supports both **simple graphs** (`Graph`, `DiGraph`, `IndexedGraph`, `CsrGraph`, `MmapGraph`) and **multigraphs** (`MultiGraph`, `MultiDiGraph`):
+
+- On simple graphs, `MutableGraph` deduplicates parallel edges during bulk insertion (`add_edges_from`) and updates weights in place on `add_edge(u, v, weight)` when `(u, v)` already exists. Self-loops `(u, u)` are permitted and counted once in `edge_count()`.
+- On multigraphs (`MultiGraph`, `MultiDiGraph`), `MutableMultiGraph` stores multiple parallel edges between `(u, v)` differentiated by `u32` internal keys mapped to arbitrary hashable Python edge keys (`int`, `str`, etc.).
+- **`SubgraphView`**: `G.subgraph_view(filter_node=..., filter_edge=...)` provides a zero-copy lazy filtered view over any simple graph or multigraph without copying topology.
 
 ## Directed and Undirected Graphs
 
@@ -34,11 +38,11 @@ Internally, KernGraph identifies every node with `NodeId(u32)` and every edge in
 
 ## Indexed Graphs vs. Labelled Graphs
 
-| Concept | Indexed (`IndexedGraph`, `CsrGraph`, `MmapGraph`) | Labelled (`Graph`, `DiGraph`) |
+| Concept | Indexed (`IndexedGraph`, `CsrGraph`, `MmapGraph`) | Labelled (`Graph`, `DiGraph`, `MultiGraph`, `MultiDiGraph`) |
 | :--- | :--- | :--- |
 | Node identifiers | Contiguous integers `0, 1, ..., N-1` | Any hashable Python object (`str`, `tuple`, `int`, ...) |
 | Python label memory | `0` bytes | `_label_to_id` dict + `_id_to_label` list + `_free_ids` |
-| Attributes | Typed Rust columns (`set_node_property`) | Lazy Python dicts (`_node_attrs`, `_edge_attrs`) + scalar auto-sync to Rust columns |
+| Attributes | Typed Rust columns (`set_node_property`) | Lazy Python dicts (`_node_attrs`, `_edge_attrs` / `_multi_edge_attrs`) + scalar auto-sync to Rust columns |
 | Bulk edge input | Accepts 1D (`add_edges_from_arrays`) and 2D NumPy arrays via `PyBuffer` | Translates Python labels to `int` IDs before bulk Rust insert (or NumPy factorization for Pandas/Polars/Arrow) |
 
 ## Mutable Graph Representation
